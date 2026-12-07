@@ -365,6 +365,35 @@ body.dark .search-segment-query .search-segment-input::placeholder {
   min-width: 105px;
 }
 
+@media (max-width: 1150px) and (min-width: 881px) {
+  .search-segment {
+    gap: 8px;
+    padding: 6px 8px;
+  }
+
+  .search-segment-query {
+    flex: 3.2;
+    min-width: 190px;
+    padding: 6px 10px;
+  }
+
+  .search-segment-location {
+    flex: 1.1;
+    min-width: 105px;
+  }
+
+  .search-segment-price {
+    flex: 1.05;
+    min-width: 100px;
+  }
+
+  .search-segment-status {
+    flex: 0.9;
+    min-width: 88px;
+    overflow: hidden;
+  }
+}
+
 .search-query-input-wrap {
   position: relative;
   display: flex;

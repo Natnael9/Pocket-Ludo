@@ -97,6 +97,68 @@
   z-index: 20;
 }
 
+@media (max-width: 1260px) and (min-width: 881px) {
+  .navbar-inner {
+    padding: 10px 16px;
+    gap: 10px;
+  }
+
+  .navbar-brand {
+    margin-right: 0;
+    flex-shrink: 0;
+  }
+
+  .navbar-logo {
+    height: 34px;
+  }
+
+  .navbar-center-area {
+    position: relative;
+    left: auto;
+    transform: none;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .navbar-category-tabs {
+    gap: 2px;
+  }
+
+  .nav-category-tab {
+    padding: 6px 9px;
+    font-size: 0.84rem;
+    gap: 4px;
+  }
+
+  .navbar-links {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .navbar-compact-search {
+    padding: 4px 5px 4px 8px;
+  }
+
+  .compact-search-segment {
+    padding: 6px 7px;
+    font-size: 0.8rem;
+    max-width: 105px;
+  }
+}
+
+@media (max-width: 1020px) and (min-width: 881px) {
+  .navbar-cta-btn,
+  .navbar-login-link {
+    padding: 7px 11px;
+    font-size: 0.82rem;
+  }
+
+  .nav-category-tab {
+    padding: 5px 7px;
+    font-size: 0.8rem;
+  }
+}
+
 @media (max-width: 880px) {
   .navbar-center-area {
     display: none !important;
