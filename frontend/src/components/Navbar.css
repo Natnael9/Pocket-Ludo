@@ -259,6 +259,27 @@
   white-space: nowrap;
 }
 
+.compact-search-filter-btn {
+  gap: 6px;
+  max-width: none;
+  padding: 6px 10px;
+}
+
+.compact-search-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #C8BA9F;
+  color: #1C1E17;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .compact-search-divider {
   width: 1px;
   height: 16px;
