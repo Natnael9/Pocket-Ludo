@@ -567,29 +567,8 @@ function Navbar({ user, logoutUser, darkMode, setDarkMode, isAdminPortal = false
                 }}
               >
                 <span className="compact-search-text">
-                  {navbarFilters.q || t('Search')}
+                  {navbarFilters.q || t('Title, keyword, area...')}
                 </span>
-              </button>
-
-              <span className="compact-search-divider" />
-
-              <button
-                type="button"
-                className="compact-search-segment compact-search-filter-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenExpandedSearch('location', true);
-                }}
-                aria-label={t('Filters')}
-                title={t('Filters')}
-              >
-                <LuSlidersHorizontal size={14} />
-                <span className="compact-search-text">{t('Filters')}</span>
-                {navbarActiveFilterCount > 0 && (
-                  <span className="compact-search-filter-badge">
-                    {navbarActiveFilterCount}
-                  </span>
-                )}
               </button>
 
               <div

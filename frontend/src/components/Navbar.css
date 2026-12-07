@@ -139,13 +139,14 @@
   }
 
   .navbar-compact-search {
-    padding: 4px 5px 4px 8px;
+    min-width: 220px;
+    max-width: 340px;
+    padding: 4px 5px 4px 10px;
   }
 
   .compact-search-segment {
-    padding: 6px 7px;
-    font-size: 0.8rem;
-    max-width: 105px;
+    padding: 6px 8px;
+    font-size: 0.82rem;
   }
 }
 
@@ -194,10 +195,11 @@
 .navbar-compact-search {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
-  padding: 4px 5px 4px 12px;
+  padding: 4px 5px 4px 14px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
   cursor: pointer;
   transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1),
@@ -210,12 +212,18 @@
   pointer-events: none;
   position: absolute;
   user-select: none;
-  max-width: 580px;
+  min-width: 320px;
+  width: 100%;
+  max-width: 440px;
 }
 
 .compact-search-segment-query {
-  max-width: 150px;
-  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  font-weight: 500;
+  justify-content: flex-start;
+  text-align: left;
 }
 
 .navbar-compact-search.is-visible {
