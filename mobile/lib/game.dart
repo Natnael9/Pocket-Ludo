@@ -11,6 +11,7 @@ class Game {
     : dice = random ?? Random(),
       pieces = List.generate(count, (_) => List.filled(4, -1));
   final Random dice;
+  final faces = List<int>.filled(4, 0);
   final List<List<int>> pieces;
   int turn = 0, roll = 0, last = 0, winner = -1, version = 0;
   String event = 'Roll to begin';
@@ -23,7 +24,7 @@ class Game {
     var bonus = false;
     if (roll == 0) {
       if (action != -1) return false;
-      last = roll = dice.nextInt(6) + 1;
+      faces[color(turn)] = last = roll = dice.nextInt(6) + 1;
       event = '$player rolled $roll';
       if (row.any((p) => legal(p, roll))) {
         version++;
@@ -90,6 +91,7 @@ class Game {
     'turn': turn,
     'roll': roll,
     'last': last,
+    'faces': faces,
     'winner': winner,
     'version': version,
     'event': event,

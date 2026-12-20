@@ -309,13 +309,9 @@ class _MatchState extends State<MatchPage> {
       510.0,
       min(
         MediaQuery.sizeOf(context).width - 24,
-        max(270.0, MediaQuery.sizeOf(context).height - 330),
+        max(270.0, MediaQuery.sizeOf(context).height - 360),
       ),
     );
-    final moves = [
-      for (int i = 0; i < 4; i++)
-        if (mine && legal(pieces[turn][i], die)) i,
-    ];
     return [
       title(
         winner >= 0
@@ -327,67 +323,28 @@ class _MatchState extends State<MatchPage> {
       ),
       Text('You are ${names[me]}   •   ${g['event']}'),
       gap,
-      GestureDetector(
-        onTapUp: (tap) {
-          double best = 1.05;
-          int? selected;
-          for (final i in moves) {
-            final delta =
-                (tap.localPosition / (width / 15) -
-                        const Offset(.5, .5) -
-                        position(c, i, pieces[turn][i]))
-                    .distance;
-            if (delta < best) {
-              best = delta;
-              selected = i;
-            }
-          }
-          if (selected != null) room.play(selected);
-        },
-        child: CustomPaint(
-          size: Size.square(width),
-          painter: Board(pieces, turn, die),
-        ),
-      ),
-      gap,
-      Wrap(
-        spacing: 14,
-        children: [
-          for (int i = 0; i < pieces.length; i++)
-            Text(
-              '${names[colorOf(i, pieces.length)]} ${pieces[i].where((p) => p == 56).length}/4',
-              style: TextStyle(
-                color: colors[colorOf(i, pieces.length)],
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-        ],
+      PlayBoard(
+        width: width,
+        pieces: pieces,
+        faces: g['faces'] ?? const [0, 0, 0, 0],
+        active: winner < 0 ? turn : -1,
+        die: die,
+        onPlay: mine && winner < 0 ? room.play : null,
       ),
       gap,
       if (winner >= 0)
         menu()
-      else if (moves.isNotEmpty) ...[
-        Text('Rolled $die · Tap an outlined piece'),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final i in moves)
-              ActionChip(
-                onPressed: () => room.play(i),
-                label: Text('Move ${i + 1}'),
-              ),
-          ],
-        ),
-      ] else
-        FilledButton.icon(
-          onPressed: mine ? () => room.play(-1) : null,
-          icon: const Icon(Icons.casino),
-          label: Text(
-            mine
-                ? 'Roll dice'
-                : room.solo
-                ? 'Computer playing…'
-                : 'Waiting for ${names[c]}…',
+      else
+        Text(
+          !mine
+              ? (room.solo ? 'Computer playing…' : 'Waiting for ${names[c]}…')
+              : die == 0
+              ? 'Tap your die to roll'
+              : 'Rolled $die · Tap a glowing piece',
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+            color: ink,
           ),
         ),
       gap,

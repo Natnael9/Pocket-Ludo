@@ -17,7 +17,7 @@ Allow local network access when prompted. Some phones disable broadcast discover
 
 ## Rules
 
-Roll a six to bring a piece out. Tap an outlined piece or its move button. Sixes and captures grant an extra turn. Stars protect pieces from capture. A piece needs the exact roll to reach home. Bring all four home to win.
+Tap the highlighted die beside your corner to roll. Roll a six to bring a piece out. Tap a piece with a yellow ring to move it. Numbers on stacked pieces show how many share a square. Sixes and captures grant an extra turn. Stars protect pieces from capture. A piece needs the exact roll to reach home. Bring all four home to win.
 
 ## Development
 

@@ -114,27 +114,233 @@ class Board extends CustomPainter {
         (stacks[position(c, i, d)] ??= []).add((s, c, d));
       }
     }
-    for (final entry in stacks.entries) {
-      final group = entry.value;
-      for (int j = 0; j < group.length; j++) {
-        final (s, c, d) = group[j];
-        final r = (d < 0 ? .68 : .44) * (group.length == 1 ? 1 : .69);
-        final p =
-            entry.key +
-            (group.length == 1
-                ? Offset.zero
-                : Offset((j % 2 - .5) * .48, (j ~/ 2 - .5) * .43));
-        if (s == active && legal(d, die)) {
-          disc(p, r + .14, ink);
+    // Paint legal stacks last so a neighbouring piece cannot cover the halo.
+    final entries = stacks.entries.toList();
+    bool movable((int, int, int) token) =>
+        token.$1 == active && legal(token.$3, die);
+    for (final highlight in [false, true]) {
+      for (final entry in entries) {
+        final group = entry.value;
+        if (group.any(movable) != highlight) continue;
+        final center = entry.key;
+        final home = group.first.$3 < 0;
+        if (highlight) {
+          final radius = home ? 1.07 : .68;
+          disc(center, radius, ink);
+          disc(center, radius - .085, const Color(0xffffef50));
         }
-        disc(p + const Offset(0, .06), r, ink);
-        disc(p, r, Colors.white);
-        disc(p, r * .83, colors[c]);
-        disc(p - Offset(r * .22, r * .26), r * .29, Colors.white70);
+        // Tokens sharing a square have the same destination for a given color.
+        final unique = group.map((t) => t.$2).toSet().toList();
+        if (highlight) {
+          final c = colorOf(active, pieces.length);
+          unique.remove(c);
+          unique.add(c);
+        }
+        for (int j = 0; j < unique.length; j++) {
+          final c = unique[j];
+          final moving = highlight && c == colorOf(active, pieces.length);
+          final r = home
+              ? .68
+              : unique.length == 1
+              ? .42
+              : moving
+              ? .32
+              : .25;
+          final p =
+              center +
+              (unique.length == 1
+                  ? Offset.zero
+                  : Offset(
+                      (j % 2 - .5) * .46,
+                      unique.length == 2 ? 0 : (j ~/ 2 - .5) * .46,
+                    ));
+          disc(p + const Offset(0, .055), r, ink);
+          disc(p, r, Colors.white);
+          disc(p, r * .83, colors[c]);
+          final amount = group.where((t) => t.$2 == c).length;
+          if (amount > 1) {
+            final label = TextPainter(
+              text: TextSpan(
+                text: '$amount',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                  fontSize: r * 1.35,
+                  height: 1,
+                ),
+              ),
+              textDirection: TextDirection.ltr,
+            )..layout();
+            label.paint(canvas, p - Offset(label.width / 2, label.height / 2));
+          } else {
+            disc(p - Offset(r * .22, r * .26), r * .29, Colors.white70);
+          }
+        }
       }
     }
   }
 
   @override
   bool shouldRepaint(Board old) => true;
+}
+
+class PlayBoard extends StatelessWidget {
+  const PlayBoard({
+    super.key,
+    required this.width,
+    required this.pieces,
+    required this.faces,
+    required this.active,
+    required this.die,
+    required this.onPlay,
+  });
+  final double width;
+  final List pieces, faces;
+  final int active, die;
+  final ValueChanged<int>? onPlay;
+
+  Widget corner(int color, bool right) {
+    final seat = List.generate(
+      pieces.length,
+      (i) => colorOf(i, pieces.length),
+    ).indexOf(color);
+    final current = seat >= 0 && seat == active;
+    final enabled = current && die == 0 && onPlay != null;
+    final value = faces[color] as int;
+    final tint = seat < 0 ? Colors.blueGrey.shade300 : colors[color];
+    final score = seat < 0
+        ? ''
+        : '${pieces[seat].where((p) => p == 56).length}/4';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      textDirection: right ? TextDirection.rtl : TextDirection.ltr,
+      children: [
+        Semantics(
+          button: true,
+          enabled: enabled,
+          label: '${names[color]} die, ${value == 0 ? "unrolled" : value}',
+          child: GestureDetector(
+            key: ValueKey('die-$color'),
+            onTap: enabled ? () => onPlay!(-1) : null,
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 48,
+              height: 48,
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: current ? tint : Colors.white,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: current ? ink : tint,
+                  width: current ? 3 : 2,
+                ),
+                boxShadow: current
+                    ? [
+                        BoxShadow(
+                          color: tint.withAlpha(120),
+                          blurRadius: 9,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: CustomPaint(
+                painter: _Pips(
+                  value == 0 ? 6 : value,
+                  current ? Colors.white : tint,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 7),
+        if (seat >= 0)
+          Text(
+            '${names[color]}\n$score',
+            textAlign: right ? TextAlign.right : TextAlign.left,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: current ? ink : Colors.blueGrey,
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget ends(int left, int right) => Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [corner(left, false), corner(right, true)],
+    );
+    return SizedBox(
+      width: width,
+      child: Column(
+        children: [
+          ends(0, 1),
+          const SizedBox(height: 6),
+          GestureDetector(
+            key: const ValueKey('track'),
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (tap) {
+              if (onPlay == null || active < 0 || die == 0) return;
+              final point =
+                  tap.localPosition / (width / 15) - const Offset(.5, .5);
+              final color = colorOf(active, pieces.length);
+              double best = 1.05;
+              int? selected;
+              for (int i = 0; i < 4; i++) {
+                final int d = pieces[active][i];
+                if (!legal(d, die)) continue;
+                final distance = (point - position(color, i, d)).distance;
+                if (distance < best) {
+                  best = distance;
+                  selected = i;
+                }
+              }
+              if (selected != null) onPlay!(selected);
+            },
+            child: CustomPaint(
+              size: Size.square(width),
+              painter: Board(pieces, active, die),
+            ),
+          ),
+          const SizedBox(height: 6),
+          ends(3, 2),
+        ],
+      ),
+    );
+  }
+}
+
+class _Pips extends CustomPainter {
+  const _Pips(this.value, this.color);
+  final int value;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    void dot(double x, double y) => canvas.drawCircle(
+      Offset(x * size.width, y * size.height),
+      size.width * .109,
+      paint,
+    );
+    if (value.isOdd) dot(.5, .5);
+    if (value >= 2) {
+      dot(.15, .85);
+      dot(.85, .15);
+    }
+    if (value >= 4) {
+      dot(.15, .15);
+      dot(.85, .85);
+    }
+    if (value == 6) {
+      dot(.15, .5);
+      dot(.85, .5);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Pips old) => old.value != value || old.color != color;
 }
