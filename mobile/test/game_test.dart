@@ -12,6 +12,47 @@ Future<void> until(bool Function() done) async {
 }
 
 void main() {
+  test('Only distinct legal origins require a choice', () {
+    final g = Game(2);
+    expect(g.forcedMove, isNull);
+    g.roll = 6;
+    expect(g.forcedMove, 0);
+    g.pieces[0] = [0, -1, -1, -1];
+    expect(g.forcedMove, isNull);
+    g.roll = 3;
+    expect(g.forcedMove, 0);
+    g.pieces[0] = [56, 54, 8, 8];
+    expect(g.forcedMove, 2);
+    g.pieces[0][3] = 9;
+    expect(g.forcedMove, isNull);
+    g.pieces[0] = [54, 54, 55, 56];
+    expect(g.forcedMove, isNull);
+  });
+
+  test('Dice use all six faces, including both endpoints', () {
+    final g = Game(2, random: Random(123));
+    final faces = <int>{};
+    for (int i = 0; i < 120; i++) {
+      expect(g.act(g.turn, g.version, -1), isTrue);
+      faces.add(g.last);
+      if (g.roll != 0) g.act(g.turn, g.version, g.bot());
+    }
+    expect(faces, {1, 2, 3, 4, 5, 6});
+  });
+
+  test('Local forced entry moves once after the roll without a tap', () async {
+    final room = Room();
+    addTearDown(room.dispose);
+    room.local([false, false]);
+    for (int i = 0; i < 200 && room.state!['roll'] == 0; i++) {
+      room.play(-1);
+    }
+    final roll = room.state!;
+    expect(roll['roll'], 6);
+    await until(() => room.state!['version'] == roll['version'] + 1);
+    expect(room.state!['pieces'][roll['turn']], [0, -1, -1, -1]);
+    expect(room.state!['roll'], 0);
+  });
   test('Entry, captures, safe spaces and exact finish', () {
     expect(legal(-1, 5), false);
     expect(legal(-1, 6), true);
@@ -89,6 +130,13 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(host.state!['version'], 0);
     for (int i = 0; i < 24; i++) {
+      if (host.state!['forced'] != null) {
+        await until(() => guests.every((r) => r.state!['version'] == i + 1));
+        for (final r in guests) {
+          expect(r.state, host.state);
+        }
+        continue;
+      }
       final s = host.state!;
       final int turn = s['turn'], die = s['roll'];
       final player = [host, ...guests][turn];

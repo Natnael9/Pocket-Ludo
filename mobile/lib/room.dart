@@ -218,12 +218,19 @@ class Room extends ChangeNotifier {
       );
     }
     notifyListeners();
-    if (offline && game != null && bots[game.turn] && game.winner < 0) {
-      _timer = Timer(
-        Duration(milliseconds: game.roll == 0 ? 1450 : 1050),
-        () => _apply(game.turn, game.version, game.bot()),
-      );
-    }
+    // Only the local game or hotspot host schedules moves. Keep the roll
+    // and the hop as separate revisions so guests animate both in order.
+    if (game == null) return;
+    _timer?.cancel();
+    if (game.winner >= 0 || error != null) return;
+    final forced = game.forcedMove;
+    if (forced == null && !(offline && bots[game.turn])) return;
+    final seat = game.turn, revision = game.version;
+    final action = forced ?? game.bot();
+    _timer = Timer(
+      Duration(milliseconds: game.roll == 0 ? 1450 : 1050),
+      () => _apply(seat, revision, action),
+    );
   }
 
   @override

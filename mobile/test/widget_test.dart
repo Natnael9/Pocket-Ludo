@@ -5,6 +5,19 @@ import 'package:pocket_ludo/board.dart';
 import 'package:pocket_ludo/game.dart';
 
 void main() {
+  test('All shared-square layouts fit and keep every piece separate', () {
+    for (int count = 1; count <= 16; count++) {
+      for (int i = 0; i < count; i++) {
+        final (p, r) = tokenSlot(i, count);
+        expect(p.dx.abs() + r, lessThan(.5));
+        expect(p.dy.abs() + r, lessThan(.5));
+        if (count > 1) expect(r, lessThan(tokenSlot(0, 1).$2));
+        for (int j = 0; j < i; j++) {
+          expect((p - tokenSlot(j, count).$1).distance, greaterThan(2 * r));
+        }
+      }
+    }
+  });
   testWidgets('Small phone opens solo board and rolls', (tester) async {
     tester.view.physicalSize = const Size(360, 720);
     tester.view.devicePixelRatio = 1;

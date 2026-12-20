@@ -401,6 +401,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     final mine = local ? !room.bots[turn] : turn == room.seat;
     final next = pending.firstOrNull;
     final moving = next != null;
+    final automatic = g['forced'] != null;
     final rolling = moving && die == 0;
     final c = colorOf(turn, pieces.length),
         me = colorOf(room.seat, pieces.length);
@@ -434,7 +435,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
           faces: (rolling ? next : g)['faces'] ?? const [0, 0, 0, 0],
           active: winner < 0 ? turn : -1,
           die: moving ? 0 : die,
-          onPlay: !moving && mine && winner < 0 ? room.play : null,
+          onPlay: !moving && !automatic && mine && winner < 0
+              ? room.play
+              : null,
         ),
       ),
       gap,
@@ -444,6 +447,8 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
         Text(
           moving
               ? (rolling ? 'Rolling the die…' : 'Moving the piece…')
+              : automatic
+              ? 'Rolled $die · Moving automatically…'
               : !mine
               ? (room.offline
                     ? 'Computer playing…'

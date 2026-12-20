@@ -8,7 +8,7 @@ bool legal(int pos, int die) =>
 
 class Game {
   Game(int count, {Random? random})
-    : dice = random ?? Random(),
+    : dice = random ?? Random.secure(),
       pieces = List.generate(count, (_) => List.filled(4, -1));
   final Random dice;
   final faces = List<int>.filled(4, 0);
@@ -18,6 +18,17 @@ class Game {
   int color(int s) => colorOf(s, pieces.length);
   String get player => names[color(turn)];
   List<int> get row => pieces[turn];
+
+  // Pieces at the same distance are interchangeable, including in the yard.
+  int? get forcedMove {
+    int? choice;
+    for (int i = 0; i < row.length; i++) {
+      if (!legal(row[i], roll)) continue;
+      if (choice != null && row[choice] != row[i]) return null;
+      choice ??= i;
+    }
+    return choice;
+  }
 
   bool act(int seat, int revision, int action) {
     if (winner >= 0 || turn != seat || version != revision) return false;
@@ -91,6 +102,7 @@ class Game {
     'turn': turn,
     'roll': roll,
     'last': last,
+    'forced': forcedMove,
     'faces': List<int>.of(faces),
     'winner': winner,
     'version': version,

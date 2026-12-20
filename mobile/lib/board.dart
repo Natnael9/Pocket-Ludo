@@ -74,6 +74,20 @@ class BoardMotion {
   }
 }
 
+// Fit every token inside one square, even when all 16 share a safe star.
+(Offset, double) tokenSlot(int index, int count) {
+  if (count == 1) return (Offset.zero, .42);
+  final columns = math.sqrt(count).ceil();
+  final rows = (count / columns).ceil();
+  final row = index ~/ columns;
+  final inRow = math.min(columns, count - row * columns);
+  final spacing = .94 / columns;
+  return (
+    Offset(index % columns - (inRow - 1) / 2, row - (rows - 1) / 2) * spacing,
+    spacing * .46,
+  );
+}
+
 class Board extends CustomPainter {
   final List pieces;
   final int active, die;
@@ -169,52 +183,19 @@ class Board extends CustomPainter {
           disc(center, radius, ink);
           disc(center, radius - .085, const Color(0xffffef50));
         }
-        // Tokens sharing a square have the same destination for a given color.
-        final unique = group.map((t) => t.$2).toSet().toList();
-        if (highlight) {
-          final c = colorOf(active, pieces.length);
-          unique.remove(c);
-          unique.add(c);
-        }
-        for (int j = 0; j < unique.length; j++) {
-          final c = unique[j];
-          final moving = highlight && c == colorOf(active, pieces.length);
-          final r = home
-              ? .68
-              : unique.length == 1
-              ? .42
-              : moving
-              ? .32
-              : .25;
-          final p =
-              center +
-              (unique.length == 1
-                  ? Offset.zero
-                  : Offset(
-                      (j % 2 - .5) * .46,
-                      unique.length == 2 ? 0 : (j ~/ 2 - .5) * .46,
-                    ));
-          disc(p + const Offset(0, .055), r, ink);
-          disc(p, r, Colors.white);
-          disc(p, r * .83, colors[c]);
-          final amount = group.where((t) => t.$2 == c).length;
-          if (amount > 1) {
-            final label = TextPainter(
-              text: TextSpan(
-                text: '$amount',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                  fontSize: r * 1.35,
-                  height: 1,
-                ),
-              ),
-              textDirection: TextDirection.ltr,
-            )..layout();
-            label.paint(canvas, p - Offset(label.width / 2, label.height / 2));
-          } else {
-            disc(p - Offset(r * .22, r * .26), r * .29, Colors.white70);
-          }
+        for (int j = 0; j < group.length; j++) {
+          final token = group[j];
+          final (offset, radius) = tokenSlot(j, group.length);
+          final p = center + offset;
+          final r = home ? .68 : radius;
+          disc(p, r, ink);
+          disc(
+            p,
+            r * .91,
+            movable(token) ? const Color(0xffffef50) : Colors.white,
+          );
+          disc(p, r * .76, colors[token.$2]);
+          disc(p - Offset(r * .22, r * .26), r * .26, Colors.white70);
         }
       }
     }
