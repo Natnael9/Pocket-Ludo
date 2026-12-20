@@ -1,0 +1,97 @@
+import 'dart:math';
+
+const names = ['Red', 'Green', 'Yellow', 'Blue'];
+int colorOf(int seat, int count) => count == 2 ? seat * 2 : seat;
+int cell(int color, int distance) => (13 * color + distance) % 52;
+bool legal(int pos, int die) =>
+    die > 0 && (pos < 0 ? die == 6 : pos + die <= 56);
+
+class Game {
+  Game(int count, {Random? random})
+    : dice = random ?? Random(),
+      pieces = List.generate(count, (_) => List.filled(4, -1));
+  final Random dice;
+  final List<List<int>> pieces;
+  int turn = 0, roll = 0, last = 0, winner = -1, version = 0;
+  String event = 'Roll to begin';
+  int color(int s) => colorOf(s, pieces.length);
+  String get player => names[color(turn)];
+  List<int> get row => pieces[turn];
+
+  bool act(int seat, int revision, int action) {
+    if (winner >= 0 || turn != seat || version != revision) return false;
+    var bonus = false;
+    if (roll == 0) {
+      if (action != -1) return false;
+      last = roll = dice.nextInt(6) + 1;
+      event = '$player rolled $roll';
+      if (row.any((p) => legal(p, roll))) {
+        version++;
+        return true;
+      }
+      event += ' · No move';
+    } else {
+      if (action < 0 || action >= 4 || !legal(row[action], roll)) return false;
+      final d = row[action] = target(row[action]);
+      bonus = hit(d, apply: true);
+      event = bonus
+          ? '$player captured!'
+          : d == 56
+          ? '$player reached home!'
+          : '$player moved · $roll';
+      if (row.every((p) => p == 56)) winner = turn;
+    }
+    if (!bonus && roll != 6 && winner < 0) turn = (turn + 1) % pieces.length;
+    roll = 0;
+    version++;
+    return true;
+  }
+
+  int target(int p) => p < 0 ? 0 : p + roll;
+  bool hit(int d, {bool apply = false}) {
+    if (d >= 51 || d % 13 == 0 || d % 13 == 8) return false;
+    var found = false;
+    for (var s = 0; s < pieces.length; s++) {
+      if (s == turn) continue;
+      for (var i = 0; i < 4; i++) {
+        final p = pieces[s][i];
+        if (p >= 0 && p < 51 && cell(color(s), p) == cell(color(turn), d)) {
+          found = true;
+          if (apply) pieces[s][i] = -1;
+        }
+      }
+    }
+    return found;
+  }
+
+  int bot() {
+    if (roll == 0) return -1;
+    int best = -1, score = -1;
+    for (int i = 0; i < 4; i++) {
+      if (!legal(row[i], roll)) continue;
+      final d = target(row[i]);
+      final value = d == 56
+          ? 100
+          : hit(d)
+          ? 90
+          : d == 0
+          ? 70
+          : d;
+      if (value > score) {
+        score = value;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  Map<String, dynamic> snapshot() => {
+    'pieces': pieces,
+    'turn': turn,
+    'roll': roll,
+    'last': last,
+    'winner': winner,
+    'version': version,
+    'event': event,
+  };
+}
