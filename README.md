@@ -1,6 +1,6 @@
 # Pocket Ludo
 
-Play the [Flutter mobile version](mobile/) offline against a computer or with 2–4 phones on one hotspot.
+Play the [Flutter mobile version](mobile/) offline against a computer, with friends and bots on one phone, or with 2–4 phones on one hotspot.
 
 ## Credits
 

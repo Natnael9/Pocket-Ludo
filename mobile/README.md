@@ -6,7 +6,9 @@ Pocket Ludo is a Flutter adaptation of [Yash Kumar Saini’s original Ludo game]
 
 Install the app on each phone. **Single player** pairs you with one computer opponent. No network is needed.
 
-For **multiplayer**, keep the app open on all phones during play.
+For **Local game**, choose 2–4 players on one phone. Set each color to **Person** or **Bot**, with at least one person. Tap **Start game** and pass the phone when the next person’s color appears. Bots take their turns automatically.
+
+For **hotspot multiplayer**, keep the app open on all phones during play.
 
 1. Turn on a personal hotspot in the host phone’s Settings. Friends connect to that hotspot. Shared Wi-Fi also works. Internet access is optional.
 2. On the hotspot phone select **Host game**. Share the six-digit room code with friends.
@@ -17,7 +19,7 @@ Allow local network access when prompted. Some phones disable broadcast discover
 
 ## Rules
 
-Tap the highlighted die beside your corner to roll. Roll a six to bring a piece out. Tap a piece with a yellow ring to move it. Numbers on stacked pieces show how many share a square. Sixes and captures grant an extra turn. Stars protect pieces from capture. A piece needs the exact roll to reach home. Bring all four home to win.
+Tap the highlighted die beside your corner to roll. Wait for the die to settle. Each move plays one hop per square before the next turn begins. Roll a six to bring a piece out. Tap a piece with a yellow ring to move it. Numbers on stacked pieces show how many share a square. Sixes and captures grant an extra turn. Stars protect pieces from capture. A piece needs the exact roll to reach home. Bring all four home to win.
 
 ## Development
 

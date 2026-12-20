@@ -33,10 +33,21 @@ class Room extends ChangeNotifier {
   List<String> addresses = [];
   final code = (100000 + Random.secure().nextInt(900000)).toString();
 
+  List<bool> bots = const [];
+  bool get offline => bots.isNotEmpty;
+
   void single() {
     solo = true;
-    count = 2;
-    _game = Game(2);
+    local([false, true]);
+  }
+
+  void local(List<bool> seats) {
+    if (seats.length < 2 || seats.length > 4 || seats.every((bot) => bot)) {
+      throw ArgumentError('Choose 2–4 seats with at least one person.');
+    }
+    bots = List.unmodifiable(seats);
+    count = bots.length;
+    _game = Game(count);
     _publish();
   }
 
@@ -178,7 +189,9 @@ class Room extends ChangeNotifier {
     if (state == null || error != null) return;
     final version = state!['version'] as int;
     if (_client == null) {
-      _apply(0, version, action);
+      final player = offline ? _game!.turn : 0;
+      if (offline && bots[player]) return;
+      _apply(player, version, action);
     } else {
       _client!.add(jsonEncode({'version': version, 'action': action}));
     }
@@ -191,7 +204,7 @@ class Room extends ChangeNotifier {
   }
 
   void _publish() {
-    if (!solo) count = _peers.length + 1;
+    if (!offline) count = _peers.length + 1;
     final game = _game;
     state = game?.snapshot();
     for (var i = 0; i < _peers.length; i++) {
@@ -205,9 +218,9 @@ class Room extends ChangeNotifier {
       );
     }
     notifyListeners();
-    if (solo && game != null && game.turn != 0 && game.winner < 0) {
+    if (offline && game != null && bots[game.turn] && game.winner < 0) {
       _timer = Timer(
-        const Duration(milliseconds: 780),
+        Duration(milliseconds: game.roll == 0 ? 1450 : 1050),
         () => _apply(game.turn, game.version, game.bot()),
       );
     }

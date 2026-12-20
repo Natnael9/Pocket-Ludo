@@ -44,6 +44,27 @@ void main() {
     }
   });
 
+  test('Pass and play follows the human turn and blocks taps for bots', () {
+    final room = Room();
+    addTearDown(room.dispose);
+    room.local([false, false, true]);
+    for (int version = 0; version < 200; version++) {
+      final state = room.state!;
+      final int turn = state['turn'], die = state['roll'];
+      if (turn == 2) {
+        room.play(-1);
+        expect(room.state!['version'], version);
+        return;
+      }
+      final action = die == 0
+          ? -1
+          : (state['pieces'][turn] as List).indexWhere((p) => legal(p, die));
+      room.play(action);
+      expect(room.state!['version'], version + 1);
+    }
+    fail('Never reached the bot turn');
+  });
+
   test('Host validates guests and synchronizes four seats', () async {
     final host = Room();
     final guests = List.generate(3, (_) => Room());

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'game.dart';
 
@@ -36,10 +37,48 @@ Offset position(int c, int i, int d) {
   return rotate(Offset(d - 50.0, 7), c);
 }
 
+// A transition uses the previous board until the moving piece lands.
+// Captured pieces therefore stay visible throughout the approach.
+class BoardMotion {
+  final int piece, start, steps;
+  final double progress;
+  const BoardMotion(this.piece, this.start, this.steps, this.progress);
+  bool get rolling => piece < 0;
+  Duration get duration => Duration(
+    milliseconds: rolling
+        ? 700
+        : start < 0
+        ? 360
+        : steps * 185,
+  );
+
+  factory BoardMotion.between(Map before, Map after, double progress) {
+    final seat = before['turn'];
+    if (before['roll'] != 0) {
+      for (int i = 0; i < 4; i++) {
+        final int from = before['pieces'][seat][i],
+            to = after['pieces'][seat][i];
+        if (to > from) return BoardMotion(i, from, to - from, progress);
+      }
+    }
+    return BoardMotion(-1, 0, 0, progress);
+  }
+
+  (Offset, double) hop(int color) {
+    final elapsed = steps * progress;
+    final index = math.min(steps - 1, elapsed.floor());
+    final t = ((elapsed - index) / .87).clamp(0.0, 1.0);
+    final from = position(color, piece, start + index);
+    final to = position(color, piece, start + index + 1);
+    return (Offset.lerp(from, to, t)!, 4 * t * (1 - t));
+  }
+}
+
 class Board extends CustomPainter {
   final List pieces;
   final int active, die;
-  Board(this.pieces, this.active, this.die);
+  final BoardMotion? motion;
+  Board(this.pieces, this.active, this.die, this.motion);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -110,6 +149,7 @@ class Board extends CustomPainter {
     for (int s = 0; s < pieces.length; s++) {
       final c = colorOf(s, pieces.length);
       for (int i = 0; i < 4; i++) {
+        if (s == active && i == motion?.piece) continue;
         final int d = pieces[s][i];
         (stacks[position(c, i, d)] ??= []).add((s, c, d));
       }
@@ -178,6 +218,25 @@ class Board extends CustomPainter {
         }
       }
     }
+    final move = motion;
+    if (move != null && !move.rolling) {
+      final color = colorOf(active, pieces.length);
+      final (ground, height) = move.hop(color);
+      final p = ground - Offset(0, height * (move.start < 0 ? 1.45 : .56));
+      final radius = .44 + .09 * height;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: ground + const Offset(0, .15),
+          width: .83 - .2 * height,
+          height: .36,
+        ),
+        paint..color = ink.withAlpha(95),
+      );
+      disc(p, radius + .08, ink);
+      disc(p, radius, Colors.white);
+      disc(p, radius * .82, colors[color]);
+      disc(p - const Offset(.12, .13), .12, Colors.white70);
+    }
   }
 
   @override
@@ -193,7 +252,11 @@ class PlayBoard extends StatelessWidget {
     required this.active,
     required this.die,
     required this.onPlay,
+    this.motion,
+    this.bots = const [],
   });
+  final BoardMotion? motion;
+  final List<bool> bots;
   final double width;
   final List pieces, faces;
   final int active, die;
@@ -206,7 +269,11 @@ class PlayBoard extends StatelessWidget {
     ).indexOf(color);
     final current = seat >= 0 && seat == active;
     final enabled = current && die == 0 && onPlay != null;
-    final value = faces[color] as int;
+    final rolling = current && motion?.rolling == true;
+    final t = rolling ? Curves.easeOutQuad.transform(motion!.progress) : 0.0;
+    final value = rolling && t < .94
+        ? (t * 11).floor() % 6 + 1
+        : faces[color] as int;
     final tint = seat < 0 ? Colors.blueGrey.shade300 : colors[color];
     final score = seat < 0
         ? ''
@@ -223,32 +290,38 @@ class PlayBoard extends StatelessWidget {
             key: ValueKey('die-$color'),
             onTap: enabled ? () => onPlay!(-1) : null,
             behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 48,
-              height: 48,
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: current ? tint : Colors.white,
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(
-                  color: current ? ink : tint,
-                  width: current ? 3 : 2,
-                ),
-                boxShadow: current
-                    ? [
-                        BoxShadow(
-                          color: tint.withAlpha(120),
-                          blurRadius: 9,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : null,
-              ),
-              child: CustomPaint(
-                painter: _Pips(
-                  value == 0 ? 6 : value,
-                  current ? Colors.white : tint,
+            child: Transform.rotate(
+              angle: t * math.pi * 2,
+              child: Transform.scale(
+                scale: 1 + .16 * math.sin(math.pi * t),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: 48,
+                  height: 48,
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: current ? tint : Colors.white,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: current ? ink : tint,
+                      width: current ? 3 : 2,
+                    ),
+                    boxShadow: current
+                        ? [
+                            BoxShadow(
+                              color: tint.withAlpha(120),
+                              blurRadius: 9,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: CustomPaint(
+                    painter: _Pips(
+                      value == 0 ? 6 : value,
+                      current ? Colors.white : tint,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -256,12 +329,18 @@ class PlayBoard extends StatelessWidget {
         ),
         const SizedBox(width: 7),
         if (seat >= 0)
-          Text(
-            '${names[color]}\n$score',
-            textAlign: right ? TextAlign.right : TextAlign.left,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: current ? ink : Colors.blueGrey,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width / 2 - 59),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${names[color]}\n$score${bots.isNotEmpty && bots[seat] ? ' · Bot' : ''}',
+                textAlign: right ? TextAlign.right : TextAlign.left,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: current ? ink : Colors.blueGrey,
+                ),
+              ),
             ),
           ),
       ],
@@ -303,7 +382,7 @@ class PlayBoard extends StatelessWidget {
             },
             child: CustomPaint(
               size: Size.square(width),
-              painter: Board(pieces, active, die),
+              painter: Board(pieces, active, die, motion),
             ),
           ),
           const SizedBox(height: 6),

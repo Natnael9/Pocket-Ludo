@@ -83,6 +83,9 @@ class Home extends StatelessWidget {
                 const Text('Four pieces. One race home.'),
                 gap,
                 option('Single player', Icons.smart_toy_outlined, 'solo'),
+                option('Local game', Icons.people_alt_outlined, 'local'),
+                const SizedBox(height: 8),
+                const Text('Share one phone with friends and bots.'),
                 gap,
                 gap,
                 const Text(
@@ -115,7 +118,26 @@ class MatchPage extends StatefulWidget {
   State<MatchPage> createState() => _MatchState();
 }
 
-class _MatchState extends State<MatchPage> {
+class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
+  int players = 2;
+  final roles = [false, false, true, true];
+  final pending = <Packet>[];
+  Packet? shown;
+  late final AnimationController animation = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        setState(() {
+          shown = pending.removeAt(0);
+        });
+        if (pending.isNotEmpty) animateNext();
+      }
+    });
+
+  void animateNext() {
+    animation.duration = BoardMotion.between(shown!, pending.first, 0).duration;
+    animation.forward(from: 0);
+  }
+
   final room = Room();
   final ip = TextEditingController(), pin = TextEditingController();
   final nearby = <String>{};
@@ -130,13 +152,24 @@ class _MatchState extends State<MatchPage> {
       room.single();
     } else if (widget.mode == 'host') {
       host();
-    } else {
+    } else if (widget.mode == 'join') {
       scan();
     }
   }
 
   void refresh() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final next = room.state;
+    if (next != null) {
+      final previous = pending.isEmpty ? shown : pending.last;
+      if (previous == null) {
+        shown = next;
+      } else if (next['version'] > previous['version']) {
+        pending.add(next);
+        if (pending.length == 1) animateNext();
+      }
+    }
+    setState(() {});
   }
 
   Future<void> host() async {
@@ -193,6 +226,7 @@ class _MatchState extends State<MatchPage> {
   @override
   void dispose() {
     scanner?.close();
+    animation.dispose();
     room.dispose();
     ip.dispose();
     pin.dispose();
@@ -205,7 +239,13 @@ class _MatchState extends State<MatchPage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        title: Text(room.solo ? 'Single player' : 'Hotspot multiplayer'),
+        title: Text(
+          room.solo
+              ? 'Single player'
+              : widget.mode == 'local'
+              ? 'Local game'
+              : 'Hotspot multiplayer',
+        ),
       ),
       body: SafeArea(
         child: Center(
@@ -221,8 +261,10 @@ class _MatchState extends State<MatchPage> {
                     Text(error),
                     gap,
                     menu(),
-                  ] else if (room.state != null)
-                    ...game(room.state!)
+                  ] else if (shown != null)
+                    ...game(shown!)
+                  else if (widget.mode == 'local')
+                    ...localSetup()
                   else if (widget.mode == 'join' && !ready) ...[
                     title('Join a room'),
                     gap,
@@ -299,10 +341,67 @@ class _MatchState extends State<MatchPage> {
     child: const Text('Main menu'),
   );
 
+  List<Widget> localSetup() {
+    final seats = roles.take(players).toList();
+    final hasHuman = seats.contains(false);
+    return [
+      title('Share this phone'),
+      gap,
+      const Text('Number of players'),
+      gap,
+      SegmentedButton<int>(
+        segments: [
+          for (int i = 2; i <= 4; i++)
+            ButtonSegment(value: i, label: Text('$i')),
+        ],
+        selected: {players},
+        showSelectedIcon: false,
+        onSelectionChanged: (value) => setState(() => players = value.first),
+      ),
+      gap,
+      for (int i = 0; i < players; i++)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: colors[colorOf(i, players)], size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  names[colorOf(i, players)],
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Person')),
+                  ButtonSegment(value: true, label: Text('Bot')),
+                ],
+                selected: {roles[i]},
+                showSelectedIcon: false,
+                onSelectionChanged: (value) =>
+                    setState(() => roles[i] = value.first),
+              ),
+            ],
+          ),
+        ),
+      gap,
+      if (!hasHuman) const Text('Choose at least one person.'),
+      FilledButton(
+        onPressed: hasHuman ? () => room.local(seats) : null,
+        child: const Text('Start game'),
+      ),
+    ];
+  }
+
   List<Widget> game(Packet g) {
     final int turn = g['turn'], die = g['roll'], winner = g['winner'];
     final pieces = g['pieces'] as List;
-    final mine = turn == room.seat;
+    final local = widget.mode == 'local';
+    final mine = local ? !room.bots[turn] : turn == room.seat;
+    final next = pending.firstOrNull;
+    final moving = next != null;
+    final rolling = moving && die == 0;
     final c = colorOf(turn, pieces.length),
         me = colorOf(room.seat, pieces.length);
     final width = min(
@@ -316,28 +415,39 @@ class _MatchState extends State<MatchPage> {
       title(
         winner >= 0
             ? '${names[c]} wins!'
+            : local
+            ? "${names[c]}${mine ? '' : ' bot'}’s turn"
             : mine
             ? 'Your turn'
             : '${names[c]}’s turn',
         colors[c],
       ),
-      Text('You are ${names[me]}   •   ${g['event']}'),
+      Text(local ? g['event'] : 'You are ${names[me]}   •   ${g['event']}'),
       gap,
-      PlayBoard(
-        width: width,
-        pieces: pieces,
-        faces: g['faces'] ?? const [0, 0, 0, 0],
-        active: winner < 0 ? turn : -1,
-        die: die,
-        onPlay: mine && winner < 0 ? room.play : null,
+      AnimatedBuilder(
+        animation: animation,
+        builder: (_, _) => PlayBoard(
+          motion: moving ? BoardMotion.between(g, next, animation.value) : null,
+          bots: room.bots,
+          width: width,
+          pieces: pieces,
+          faces: (rolling ? next : g)['faces'] ?? const [0, 0, 0, 0],
+          active: winner < 0 ? turn : -1,
+          die: moving ? 0 : die,
+          onPlay: !moving && mine && winner < 0 ? room.play : null,
+        ),
       ),
       gap,
       if (winner >= 0)
         menu()
       else
         Text(
-          !mine
-              ? (room.solo ? 'Computer playing…' : 'Waiting for ${names[c]}…')
+          moving
+              ? (rolling ? 'Rolling the die…' : 'Moving the piece…')
+              : !mine
+              ? (room.offline
+                    ? 'Computer playing…'
+                    : 'Waiting for ${names[c]}…')
               : die == 0
               ? 'Tap your die to roll'
               : 'Rolled $die · Tap a glowing piece',

@@ -20,6 +20,12 @@ void main() {
     expect(find.textContaining('Roll to begin'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('die-0')));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final board = tester.widget<PlayBoard>(find.byType(PlayBoard));
+    expect(board.motion!.rolling, true);
+    expect(board.motion!.progress, inExclusiveRange(0, 1));
+    expect(board.onPlay, isNull);
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.textContaining('Red rolled'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -71,4 +77,50 @@ void main() {
       expect(actions, [2, 2]);
     },
   );
+
+  testWidgets('Local game mixes people and bots on a small phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const PocketLudo());
+    await tester.tap(find.text('Local game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bot').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start game'));
+    await tester.pump();
+    PlayBoard board() => tester.widget<PlayBoard>(find.byType(PlayBoard));
+    expect(board().bots, [true, false, true, true]);
+    expect(board().onPlay, isNull);
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(board().motion!.rolling, isTrue);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(board().faces[0], inInclusiveRange(1, 6));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('A six lands on all six squares through a turn in the track', () {
+    final game = Game(2)..roll = 6;
+    game.row[0] = 2;
+    final before = game.snapshot();
+    game.act(0, 0, 0);
+    final after = game.snapshot();
+    expect(before['pieces'][0][0], 2);
+    for (int i = 0; i <= 6; i++) {
+      final move = BoardMotion.between(before, after, i / 6);
+      final (where, height) = move.hop(0);
+      expect(where, position(0, 0, 2 + i));
+      expect(height, 0);
+      if (i < 6) {
+        expect(
+          BoardMotion.between(before, after, (i + .5) / 6).hop(0).$2,
+          greaterThan(.9),
+        );
+      }
+    }
+  });
 }

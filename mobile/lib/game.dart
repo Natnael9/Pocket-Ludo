@@ -87,11 +87,11 @@ class Game {
   }
 
   Map<String, dynamic> snapshot() => {
-    'pieces': pieces,
+    'pieces': [for (final row in pieces) List<int>.of(row)],
     'turn': turn,
     'roll': roll,
     'last': last,
-    'faces': faces,
+    'faces': List<int>.of(faces),
     'winner': winner,
     'version': version,
     'event': event,
