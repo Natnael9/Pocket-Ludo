@@ -137,7 +137,7 @@ class BoardMotion {
   );
 }
 
-// Looking straight down, the pawn's base, collar and head share a center.
+// A slightly elevated viewpoint keeps the round base visible behind the head.
 // Cache the lighting for each color in unit coordinates so it scales with stacks.
 final _pawnPaints = [
   for (final color in colors)
@@ -179,26 +179,46 @@ void _drawPawn(
   canvas.save();
   canvas.translate(center.dx, center.dy);
   canvas.scale(radius);
-  canvas.drawCircle(
-    Offset.zero,
-    1,
-    paint..color = selected ? const Color(0xffffef50) : Colors.white,
+  final rim = selected ? const Color(0xffffef50) : Colors.white;
+  // Wide elliptical foot, tapered stem, collar and spherical head.
+  canvas.save();
+  canvas.translate(0, .48);
+  canvas.scale(.83, .51);
+  canvas.drawCircle(Offset.zero, 1, paint..color = rim);
+  canvas.drawCircle(Offset.zero, .94, paint..color = ink);
+  canvas.drawCircle(Offset.zero, .84, pawn.base);
+  canvas.restore();
+  final stem = Path()
+    ..moveTo(-.23, -.19)
+    ..quadraticBezierTo(-.20, .14, -.51, .42)
+    ..quadraticBezierTo(0, .72, .51, .42)
+    ..quadraticBezierTo(.20, .14, .23, -.19)
+    ..close();
+  canvas.drawPath(
+    stem,
+    paint
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .10,
   );
-  canvas.drawCircle(Offset.zero, .93, paint..color = ink);
-  canvas.drawCircle(Offset.zero, .86, pawn.base);
-  if (radius > .2) {
-    canvas.drawCircle(Offset.zero, .64, pawn.collar);
-    canvas.drawCircle(Offset.zero, .57, pawn.base);
-    canvas.drawCircle(Offset.zero, .51, pawn.collar);
-  }
-  canvas.drawCircle(Offset.zero, .48, pawn.head);
+  canvas.drawPath(stem, pawn.base);
+  canvas.drawOval(const Rect.fromLTRB(-.5, -.28, .5, .12), pawn.collar);
+  canvas.drawOval(const Rect.fromLTRB(-.45, -.27, .45, .02), pawn.base);
+  const head = Offset(0, -.46);
+  paint.style = PaintingStyle.fill;
+  canvas.drawCircle(head, .54, paint..color = rim);
+  canvas.drawCircle(head, .49, paint..color = ink);
+  canvas.save();
+  canvas.translate(0, -.46);
+  canvas.drawCircle(Offset.zero, .42, pawn.head);
   if (radius > .2) {
     canvas.drawCircle(
-      const Offset(-.17, -.2),
+      const Offset(-.14, -.17),
       .09,
       paint..color = Colors.white70,
     );
   }
+  canvas.restore();
   canvas.restore();
 }
 

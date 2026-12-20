@@ -5,6 +5,27 @@ import 'package:pocket_ludo/board.dart';
 import 'package:pocket_ludo/game.dart';
 
 void main() {
+  testWidgets('Back asks before leaving and Stay keeps the match', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const PocketLudo());
+    await tester.tap(find.text('Single player'));
+    await tester.pumpAndSettle();
+    final before = tester.widget<PlayBoard>(find.byType(PlayBoard)).pieces;
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave game?'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PlayBoard>(find.byType(PlayBoard)).pieces, before);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayBoard), findsNothing);
+    expect(find.text('Local game'), findsOneWidget);
+  });
+
   test(
     'Captured stack slides backward after landing and separates into yard slots',
     () {

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:web_socket_channel/web_socket_channel.dart';
 import 'game.dart';
 
 const port = 41862;
@@ -25,6 +27,9 @@ class Room extends ChangeNotifier {
   Timer? _timer;
   final _peers = <WebSocket>[];
   WebSocket? _client;
+  WebSocketChannel? _browser;
+  bool browserReady = false;
+
   Game? _game;
   Packet? state;
   int seat = 0, count = 1;
@@ -52,6 +57,12 @@ class Room extends ChangeNotifier {
   }
 
   Future<void> host() async {
+    try {
+      await rootBundle.load('browser/index.html');
+      browserReady = true;
+    } catch (_) {
+      // Native-only development builds can still host phone clients.
+    }
     addresses = [
       for (final net in await NetworkInterface.list(
         type: InternetAddressType.IPv4,
@@ -93,10 +104,59 @@ class Room extends ChangeNotifier {
     }
   }
 
+  // The build packs the guest site in a flat, private asset directory.
+  // No request can read arbitrary files or application assets outside it.
+  Future<void> _sendAsset(HttpRequest request) async {
+    final response = request.response;
+    final path = request.uri.path == '/'
+        ? 'index.html'
+        : request.uri.path.substring(1);
+    try {
+      if (!RegExp(r'^[a-zA-Z0-9_./-]+$').hasMatch(path) ||
+          path.contains('..')) {
+        response.statusCode = 404;
+        return;
+      }
+      final data = await rootBundle.load(
+        'browser/${path.replaceAll("/", "__")}',
+      );
+      response.headers.set('Content-Type', switch (path.split('.').last) {
+        'html' => 'text/html; charset=utf-8',
+        'js' => 'text/javascript; charset=utf-8',
+        'json' => 'application/json',
+        'wasm' => 'application/wasm',
+        'ttf' => 'font/ttf',
+        'otf' => 'font/otf',
+        _ => 'application/octet-stream',
+      });
+      response.headers.set('Cache-Control', 'no-store');
+      response.headers.set('X-Frame-Options', 'DENY');
+      response.contentLength = data.lengthInBytes;
+      response.add(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
+    } catch (_) {
+      response.statusCode = 404;
+    } finally {
+      await response.close();
+    }
+  }
+
   Future<void> _accept(HttpRequest request) async {
+    if (browserReady &&
+        request.method == 'GET' &&
+        !WebSocketTransformer.isUpgradeRequest(request)) {
+      await _sendAsset(request);
+      return;
+    }
+    final origin = request.headers['origin'];
+    final local = request.requestedUri.host;
     if (request.uri.path != '/play/$code' ||
         !WebSocketTransformer.isUpgradeRequest(request) ||
-        request.headers['origin'] != null) {
+        (origin != null &&
+            (origin.length != 1 ||
+                (local != '127.0.0.1' && !addresses.contains(local)) ||
+                origin.first != 'http://$local:$port'))) {
       request.response.statusCode = 403;
       await request.response.close();
       return;
@@ -136,46 +196,72 @@ class Room extends ChangeNotifier {
   }
 
   Future<void> join(String address, String pin) async {
-    final ip = InternetAddress.tryParse(address);
-    if (ip == null ||
-        ip.type != InternetAddressType.IPv4 ||
-        !RegExp(r'^\d{6}$').hasMatch(pin)) {
-      throw const FormatException();
-    }
-    final http = HttpClient()..connectionTimeout = const Duration(seconds: 5);
-    try {
-      final ws = await WebSocket.connect(
-        'ws://$address:$port/play/$pin',
-        customClient: http,
-      ).timeout(const Duration(seconds: 7));
+    if (!RegExp(r'^\d{6}$').hasMatch(pin)) throw const FormatException();
+    late final Stream<dynamic> incoming;
+    if (kIsWeb) {
+      final url = Uri(
+        scheme: Uri.base.scheme == 'https' ? 'wss' : 'ws',
+        host: Uri.base.host,
+        port: port,
+        path: '/play/$pin',
+      );
+      final channel = WebSocketChannel.connect(url);
+      try {
+        await channel.ready.timeout(const Duration(seconds: 7));
+      } catch (_) {
+        await channel.stream
+            .drain<void>()
+            .catchError((_) {})
+            .timeout(const Duration(seconds: 1), onTimeout: () {});
+        rethrow;
+      }
       if (closed) {
-        await ws.close();
+        await channel.sink.close();
         return;
       }
-      _client = ws;
-      ws.pingInterval = const Duration(seconds: 8);
-      void disconnected() {
-        if (closed || (state?['winner'] ?? -1) >= 0) return;
-        error = 'Room full, closed or disconnected.';
-        notifyListeners();
+      _browser = channel;
+      incoming = channel.stream;
+    } else {
+      final ip = InternetAddress.tryParse(address);
+      if (ip == null || ip.type != InternetAddressType.IPv4) {
+        throw const FormatException();
       }
-
-      ws.listen(
-        (raw) {
-          final msg = decode(raw);
-          if (closed || msg['seat'] is! int || msg['count'] is! int) return;
-          seat = msg['seat'];
-          count = msg['count'];
-          state = msg['game'];
-          error = msg['error'];
-          notifyListeners();
-        },
-        onDone: disconnected,
-        onError: (_) => disconnected(),
-      );
-    } finally {
-      http.close();
+      final http = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+      try {
+        final ws = await WebSocket.connect(
+          'ws://$address:$port/play/$pin',
+          customClient: http,
+        ).timeout(const Duration(seconds: 7));
+        if (closed) {
+          await ws.close();
+          return;
+        }
+        _client = ws;
+        ws.pingInterval = const Duration(seconds: 8);
+        incoming = ws;
+      } finally {
+        http.close();
+      }
     }
+    void disconnected() {
+      if (closed || (state?['winner'] ?? -1) >= 0) return;
+      error = 'Room full, closed or disconnected.';
+      notifyListeners();
+    }
+
+    incoming.listen(
+      (raw) {
+        final msg = decode(raw);
+        if (closed || msg['seat'] is! int || msg['count'] is! int) return;
+        seat = msg['seat'];
+        count = msg['count'];
+        state = msg['game'];
+        error = msg['error'];
+        notifyListeners();
+      },
+      onDone: disconnected,
+      onError: (_) => disconnected(),
+    );
   }
 
   void start() {
@@ -188,7 +274,9 @@ class Room extends ChangeNotifier {
   void play(int action) {
     if (state == null || error != null) return;
     final version = state!['version'] as int;
-    if (_client == null) {
+    if (_browser != null) {
+      _browser!.sink.add(jsonEncode({'version': version, 'action': action}));
+    } else if (_client == null) {
       final player = offline ? _game!.turn : 0;
       if (offline && bots[player]) return;
       _apply(player, version, action);
@@ -239,6 +327,7 @@ class Room extends ChangeNotifier {
     _timer?.cancel();
     _beacon?.close();
     _client?.close();
+    _browser?.sink.close();
     for (final peer in _peers) {
       peer.close();
     }

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' ws: wss: blob: data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>Pocket Ludo</title>
+  <style>body{margin:0;background:#f6f5ef}#loading{position:absolute;inset:30vh 0 auto;color:#192644;font:600 18px sans-serif;text-align:center}</style>
+</head>
+<body>
+  <div id="loading">Loading Pocket Ludo…</div>
+  <script>
+    window.addEventListener('flutter-first-frame', () => document.getElementById('loading')?.remove());
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

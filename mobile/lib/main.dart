@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'board.dart';
 import 'game.dart';
 import 'room.dart';
@@ -85,7 +86,7 @@ class Home extends StatelessWidget {
                 option('Single player', Icons.smart_toy_outlined, 'solo'),
                 option('Local game', Icons.people_alt_outlined, 'local'),
                 const SizedBox(height: 8),
-                const Text('Share one phone with friends and bots.'),
+                const Text('Share one screen with friends and bots.'),
                 gap,
                 gap,
                 const Text(
@@ -95,13 +96,8 @@ class Home extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                option('Host game', Icons.wifi_tethering, 'host'),
+                if (!kIsWeb) option('Host game', Icons.wifi_tethering, 'host'),
                 option('Join game', Icons.group_outlined, 'join'),
-                gap,
-                const Text(
-                  '2–4 phones on one hotspot or Wi-Fi.\nNo internet needed.',
-                  textAlign: TextAlign.center,
-                ),
               ],
             ),
           ),
@@ -153,7 +149,11 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     } else if (widget.mode == 'host') {
       host();
     } else if (widget.mode == 'join') {
-      scan();
+      if (kIsWeb) {
+        ip.text = Uri.base.host;
+      } else {
+        scan();
+      }
     }
   }
 
@@ -236,98 +236,150 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final error = room.error;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: Text(
-          room.solo
-              ? 'Single player'
-              : widget.mode == 'local'
-              ? 'Local game'
-              : 'Hotspot multiplayer',
+    final inSession =
+        error == null && (shown != null ? shown!['winner'] == -1 : ready);
+    return PopScope<void>(
+      canPop: !inSession,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || !inSession || ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        final leave = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(shown == null ? 'Leave room?' : 'Leave game?'),
+            content: Text(
+              room.offline
+                  ? 'Your progress in this game will be lost.'
+                  : widget.mode == 'host' || shown != null
+                  ? 'Leaving will end this session for everyone.'
+                  : 'You will leave the waiting room.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Stay'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Leave'),
+              ),
+            ],
+          ),
+        );
+        if (leave == true && context.mounted) Navigator.pop(context);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          title: Text(
+            room.solo
+                ? 'Single player'
+                : widget.mode == 'local'
+                ? 'Local game'
+                : 'Hotspot multiplayer',
+          ),
         ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(12),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                children: [
-                  if (error != null) ...[
-                    title('Match ended'),
-                    gap,
-                    Text(error),
-                    gap,
-                    menu(),
-                  ] else if (shown != null)
-                    ...game(shown!)
-                  else if (widget.mode == 'local')
-                    ...localSetup()
-                  else if (widget.mode == 'join' && !ready) ...[
-                    title('Join a room'),
-                    gap,
-                    const Text(
-                      'Connect to the host’s hotspot in Settings. Select a nearby host or enter their IP.',
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final addr in nearby)
-                          ActionChip(
-                            label: Text(addr),
-                            onPressed: () => ip.text = addr,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  children: [
+                    if (error != null) ...[
+                      title('Match ended'),
+                      gap,
+                      Text(error),
+                      gap,
+                      menu(),
+                    ] else if (shown != null)
+                      ...game(shown!)
+                    else if (widget.mode == 'local')
+                      ...localSetup()
+                    else if (widget.mode == 'join' && !ready) ...[
+                      title('Join a room'),
+                      gap,
+                      if (kIsWeb)
+                        Text(
+                          'Enter the code shown on the host phone at ${Uri.base.host}.',
+                        )
+                      else
+                        const Text(
+                          'Connect to the host’s hotspot in Settings. Select a nearby host or enter their IP.',
+                        ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final addr in nearby)
+                            ActionChip(
+                              label: Text(addr),
+                              onPressed: () => ip.text = addr,
+                            ),
+                        ],
+                      ),
+                      if (!kIsWeb)
+                        TextField(
+                          controller: ip,
+                          decoration: const InputDecoration(
+                            labelText: 'Host IP',
+                            hintText: '192.168.43.1',
                           ),
-                      ],
-                    ),
-                    TextField(
-                      controller: ip,
-                      decoration: const InputDecoration(
-                        labelText: 'Host IP',
-                        hintText: '192.168.43.1',
-                      ),
-                    ),
-                    TextField(
-                      controller: pin,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Room code'),
-                    ),
-                    gap,
-                    if (warning != null)
-                      Text(warning!, style: TextStyle(color: colors.first)),
-                    gap,
-                    FilledButton(
-                      onPressed: busy ? null : connect,
-                      child: Text(busy ? 'Connecting…' : 'Join room'),
-                    ),
-                  ] else if (!ready) ...[
-                    const CircularProgressIndicator(),
-                  ] else ...[
-                    title('Waiting room'),
-                    gap,
-                    if (widget.mode == 'host') ...[
-                      const Text(
-                        'Share your hotspot or use the same Wi-Fi.\nGive friends this room code.',
-                        textAlign: TextAlign.center,
+                        ),
+                      TextField(
+                        controller: pin,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Room code',
+                        ),
                       ),
                       gap,
-                      title(room.code),
+                      if (warning != null)
+                        Text(warning!, style: TextStyle(color: colors.first)),
                       gap,
-                      Text('Host IP · ${room.addresses.join(" / ")}'),
-                      gap,
-                    ],
-                    Text('${room.count} of 4 players connected'),
-                    gap,
-                    if (widget.mode == 'host')
                       FilledButton(
-                        onPressed: room.count >= 2 ? room.start : null,
-                        child: const Text('Start game'),
-                      )
-                    else
-                      const Text('Waiting for the host to start…'),
+                        onPressed: busy ? null : connect,
+                        child: Text(busy ? 'Connecting…' : 'Join room'),
+                      ),
+                    ] else if (!ready) ...[
+                      const CircularProgressIndicator(),
+                    ] else ...[
+                      title('Waiting room'),
+                      gap,
+                      if (widget.mode == 'host') ...[
+                        const Text(
+                          'Share your hotspot or use the same Wi-Fi.\nGive friends this room code.',
+                          textAlign: TextAlign.center,
+                        ),
+                        gap,
+                        title(room.code),
+                        gap,
+                        if (room.browserReady) ...[
+                          const Text('Open on a computer or phone browser'),
+                          for (final ip in room.addresses)
+                            SelectableText(
+                              'http://$ip:$port/',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                        ] else
+                          Text('Host IP · ${room.addresses.join(" / ")}'),
+                        gap,
+                      ],
+                      Text('${room.count} of 4 players connected'),
+                      gap,
+                      if (widget.mode == 'host')
+                        FilledButton(
+                          onPressed: room.count >= 2 ? room.start : null,
+                          child: const Text('Start game'),
+                        )
+                      else
+                        const Text('Waiting for the host to start…'),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -345,7 +397,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     final seats = roles.take(players).toList();
     final hasHuman = seats.contains(false);
     return [
-      title('Share this phone'),
+      title('Share this screen'),
       gap,
       const Text('Number of players'),
       gap,
@@ -409,7 +461,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       510.0,
       min(
         MediaQuery.sizeOf(context).width - 24,
-        max(270.0, MediaQuery.sizeOf(context).height - 360),
+        max(270.0, MediaQuery.sizeOf(context).height - 265),
       ),
     );
     return [
@@ -440,33 +492,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
               : null,
         ),
       ),
-      gap,
-      if (winner >= 0)
-        menu()
-      else
-        Text(
-          moving
-              ? (rolling ? 'Rolling the die…' : 'Moving the piece…')
-              : automatic
-              ? 'Rolled $die · Moving automatically…'
-              : !mine
-              ? (room.offline
-                    ? 'Computer playing…'
-                    : 'Waiting for ${names[c]}…')
-              : die == 0
-              ? 'Tap your die to roll'
-              : 'Rolled $die · Tap a glowing piece',
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-            color: ink,
-          ),
-        ),
-      gap,
-      const Text(
-        'Roll a six to enter. Stars are safe.\nRoll again on a six, capture or home finish.',
-        textAlign: TextAlign.center,
-      ),
+      if (winner >= 0) ...[gap, menu()],
     ];
   }
 }
