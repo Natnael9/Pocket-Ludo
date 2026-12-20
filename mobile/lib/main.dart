@@ -197,21 +197,19 @@ class _HomeState extends State<Home> {
                 option('Local game', Icons.people_alt_outlined, 'local'),
                 const SizedBox(height: 8),
                 const Text('Share one screen with friends and bots.'),
-                gap,
-                gap,
-                const Text(
-                  'MULTIPLAYER',
-                  style: TextStyle(
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                if (!kIsWeb || pcHost || online)
-                  option('Host game', Icons.wifi_tethering, 'host'),
-                option('Join game', Icons.group_outlined, 'join'),
-                if (online) ...[
+                if (!kIsWeb || Uri.base.port == port) ...[
                   gap,
-                  const Text('Your game name is visible to online players.'),
+                  gap,
+                  const Text(
+                    'MULTIPLAYER',
+                    style: TextStyle(
+                      letterSpacing: 2,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (!kIsWeb || pcHost)
+                    option('Host game', Icons.wifi_tethering, 'host'),
+                  option('Join game', Icons.group_outlined, 'join'),
                 ],
               ],
             ),
@@ -337,9 +335,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       if (room.nearby.isEmpty) ...[
         const LinearProgressIndicator(),
         gap,
-        Text(
-          online ? 'Waiting for an online game…' : 'Looking for nearby games…',
-        ),
+        Text('Looking for nearby games…'),
       ],
       for (final entry in room.nearby.entries)
         Card(
@@ -460,8 +456,6 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                 ? 'Single player'
                 : widget.mode == 'local'
                 ? 'Local game'
-                : online
-                ? 'Online game'
                 : 'Multiplayer',
           ),
         ),
@@ -502,8 +496,6 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                           subtitle: Text(
                             room.locked
                                 ? 'Share this code with your players.'
-                                : online
-                                ? 'Anyone online can join.'
                                 : 'Anyone nearby can join.',
                           ),
                           value: room.locked,

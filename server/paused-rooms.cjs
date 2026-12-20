@@ -1,5 +1,5 @@
-const store = require('../server/store.cjs')
-const {execute, RoomError} = require('../server/match.cjs')
+const store = require('./store.cjs')
+const {execute, RoomError} = require('./match.cjs')
 
 module.exports = async (req,res) => {
   res.setHeader('Cache-Control','no-store')

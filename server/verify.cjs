@@ -1,17 +1,37 @@
-const {statSync} = require('node:fs')
-const {execFileSync} = require('node:child_process')
-
-for (const path of [
-  'index.html', 'flutter_bootstrap.js', 'main.dart.js',
+// Only the static distribution installs an offline worker. Hotspot clients
+// always load the game version served by their local host.
+const fs = require('node:fs')
+const {createHash} = require('node:crypto')
+const root = 'public/'
+const source = 'mobile/tool/pwa/'
+const read = path => fs.readFileSync(path, 'utf8')
+const build = process.argv.includes('--build')
+const index = root + 'index.html'
+const head = read(source + 'head.html')
+if (build && !read(index).includes(head)) {
+  fs.writeFileSync(index, read(index).replace('</head>', head + '</head>'))
+}
+if (!read(index).includes(head)) throw Error('Install metadata missing')
+const files = [
+  'index.html', 'flutter_bootstrap.js', 'main.dart.js', 'manifest.webmanifest',
+  'icon-180.png', 'icon-192.png', 'icon-512.png',
   'canvaskit/canvaskit.js', 'canvaskit/canvaskit.wasm',
-  'assets/AssetManifest.bin.json', 'assets/FontManifest.json',
-  'assets/fonts/MaterialIcons-Regular.otf', 'assets/fonts/Roboto-Regular.ttf'
-]) {
-  if (!statSync('public/' + path).size) throw new Error('Empty asset ' + path)
+  ...fs.readdirSync(root + 'assets', {recursive:true})
+    .map(name => 'assets/' + name.replaceAll('\\', '/'))
+    .filter(name => fs.statSync(root + name).isFile()).sort()
+]
+const hash = createHash('sha256')
+for (const name of files) {
+  const data = fs.readFileSync(root + name)
+  if (!data.length) throw Error('Empty asset ' + name)
+  hash.update(name).update(data)
 }
-execFileSync(process.execPath, ['server/match.test.cjs'], {stdio:'inherit'})
-const env = process.env
-if (!(env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL) ||
-    !(env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN)) {
-  console.warn('Online rooms need an Upstash Redis REST URL and token. Solo and local games are available.')
+const worker = read(source + 'worker.js')
+  .replace('__VERSION__', hash.digest('hex').slice(0, 16))
+  .replace('__FILES__', JSON.stringify(files.map(name => '/' + name)))
+if (build) fs.writeFileSync(root + 'sw.js', worker)
+if (worker !== read(root + 'sw.js')) throw Error('Run node server/verify.cjs --build')
+if (fs.existsSync('api/rooms.js') || read(root + 'main.dart.js').includes('/api/rooms')) {
+  throw Error('Online rooms must stay disabled for this release')
 }
+console.log('Offline bundle verified with ' + files.length + ' files.')

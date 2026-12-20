@@ -19,7 +19,7 @@ Connect all devices to the same Wi-Fi network or phone hotspot. Internet access 
 2. On another device, open **Join game** in the updated app or PC launcher. Choose the host's named game, pick a free color, enter the six-digit code if requested and tap **Join room**.
 3. When 2–4 players are connected, the host selects **Start game**.
 
-The Android app and PC launcher discover local games. If the hotspot blocks discovery, allow local network access and check that devices can reach each other. Reopen the lobby after changing networks. To play over the internet, use the same [Vercel deployment](../README.md) in both browsers. Online and nearby rooms are separate.
+The Android app and PC launcher discover local games. If the hotspot blocks discovery, allow local network access and check that devices can reach each other. Reopen the lobby after changing networks. The [Home Screen version](../README.md) supports solo and shared-screen play.
 
 Keep the host app open. The back arrow and Android Back ask before leaving a game or joined lobby. **Stay** keeps the match open. Closing a browser tab or refreshing it disconnects that player.
 
@@ -43,6 +43,6 @@ flutter test --concurrency=1
 flutter run
 ```
 
-Run `./tool/build.sh` after changes to rebuild the browser client, package it for offline use and build the Android app. The generated files in `browser/` and `build/` are ignored by Git. A plain APK build without generating the browser files supports native clients only. The web output in `build/web/` can also be served as static files for solo and local games. The build also refreshes the Vercel client in ../public and the shared rules in ../server. Use Node.js 22 or newer for the server checks. Stop the launcher before running tests because the integration tests use its port.
+Run `./tool/build.sh` after changes to rebuild the browser client, package it for offline use and build the Android app. The generated files in `browser/` and `build/` are ignored by Git. A plain APK build without generating the browser files supports native clients only. The web output in `build/web/` can also be served as static files for solo and local games. The build also refreshes the static Home Screen client and its offline cache in `../public/`. Use Node.js 22 or newer for the server checks. Stop the launcher before running tests because the integration tests use its port.
 
 The Android package is written to `build/app/outputs/flutter-apk/app-release.apk`. The Flutter template uses debug signing for local installation. Configure release signing before publishing. iOS builds require macOS and Xcode with a signing team.

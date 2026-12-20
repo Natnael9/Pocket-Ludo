@@ -6,9 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'game.dart';
 import 'lan.dart';
-import 'online.dart';
 export 'lan.dart' show Packet, port, Listing;
-export 'online.dart' show online;
 
 bool get pcHost =>
     kIsWeb &&
@@ -21,12 +19,6 @@ class Room extends ChangeNotifier {
   int? preferred;
   List<String> labels = [];
   List<int> seatColors = [];
-  late final OnlineSession cloud = OnlineSession(_receive, (message) {
-    if (!closed) {
-      error = message;
-      notifyListeners();
-    }
-  });
   Timer? _timer;
   LanServer? _server;
   Discovery? _discovery;
@@ -72,10 +64,6 @@ class Room extends ChangeNotifier {
   }
 
   Future<void> host() async {
-    if (online) {
-      await cloud.enter(null, name, preferred ?? 0, '');
-      return;
-    }
     if (kIsWeb) {
       if (!pcHost) throw StateError('Open the PC launcher on this computer');
 
@@ -98,10 +86,6 @@ class Room extends ChangeNotifier {
   void scan() {
     stopScan();
     nearby = {};
-    if (online) {
-      cloud.scan(_list);
-      return;
-    }
     if (!kIsWeb) {
       final discovery = Discovery();
       _discovery = discovery;
@@ -202,15 +186,6 @@ class Room extends ChangeNotifier {
     if (pin.isNotEmpty && !RegExp(r'^\d{6}$').hasMatch(pin)) {
       throw const FormatException();
     }
-    if (online) {
-      try {
-        await cloud.enter(address, name, preferred ?? 0, pin);
-      } catch (_) {
-        cloud.scan(_list);
-        rethrow;
-      }
-      return;
-    }
     final path = '/play/${pin.isEmpty ? "open" : pin}';
     if (kIsWeb) {
       await _web(pcHost ? address : Uri.base.host, path);
@@ -246,19 +221,11 @@ class Room extends ChangeNotifier {
   }
 
   void setLocked(bool value) {
-    if (online) {
-      cloud.command('lock', {'locked': value});
-      return;
-    }
     _server?.setLocked(value);
     _browser?.sink.add(jsonEncode({'locked': value}));
   }
 
   void start() {
-    if (online) {
-      cloud.command('start');
-      return;
-    }
     _server?.start();
     _browser?.sink.add(jsonEncode({'start': true}));
   }
@@ -269,8 +236,6 @@ class Room extends ChangeNotifier {
     if (offline) {
       final player = _game!.turn;
       if (!bots[player]) _apply(player, version, action);
-    } else if (online) {
-      cloud.command('play', {'version': version, 'action': action});
     } else if (_server != null) {
       _server!.play(0, version, action);
     } else {
@@ -303,7 +268,6 @@ class Room extends ChangeNotifier {
   @override
   void dispose() {
     closed = true;
-    if (online) cloud.dispose();
     stopScan();
     _timer?.cancel();
     _server?.close();

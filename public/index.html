@@ -8,6 +8,19 @@
   <meta name="theme-color" content="#f6f5ef">
   <title>Pocket Ludo</title>
   <style>body{margin:0;background:#f6f5ef}#loading{position:absolute;inset:30vh 0 auto;color:#192644;font:600 18px sans-serif;text-align:center}</style>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="icon" href="/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pocket Ludo">
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {
+        console.warn('Offline storage unavailable');
+      });
+    }
+  </script>
 </head>
 <body>
   <div id="loading">Loading Pocket Ludo…</div>
