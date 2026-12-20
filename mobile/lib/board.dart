@@ -137,40 +137,34 @@ class BoardMotion {
   );
 }
 
-// Reuse one silhouette for the yard, shared squares and animated hops.
-// The outline fits inside the same two-unit box as the touch target.
-final _pawn = Path()
-  ..moveTo(-.18, -.23)
-  ..cubicTo(-.62, -.44, -.44, -.91, 0, -.91)
-  ..cubicTo(.44, -.91, .62, -.44, .18, -.23)
-  ..lineTo(.34, -.23)
-  ..cubicTo(.48, -.23, .48, -.04, .34, -.04)
-  ..lineTo(.24, -.04)
-  ..quadraticBezierTo(.25, .25, .50, .47)
-  ..quadraticBezierTo(.58, .52, .58, .63)
-  ..quadraticBezierTo(.72, .65, .72, .80)
-  ..quadraticBezierTo(.72, .91, .60, .91)
-  ..lineTo(-.60, .91)
-  ..quadraticBezierTo(-.72, .91, -.72, .80)
-  ..quadraticBezierTo(-.72, .65, -.58, .63)
-  ..quadraticBezierTo(-.58, .52, -.50, .47)
-  ..quadraticBezierTo(-.25, .25, -.24, -.04)
-  ..lineTo(-.34, -.04)
-  ..cubicTo(-.48, -.04, -.48, -.23, -.34, -.23)
-  ..close();
-
-final _pawnFills = [
+// Looking straight down, the pawn's base, collar and head share a center.
+// Cache the lighting for each color in unit coordinates so it scales with stacks.
+final _pawnPaints = [
   for (final color in colors)
-    Paint()
-      ..shader = LinearGradient(
-        colors: [
-          color,
-          Color.lerp(color, Colors.white, .36)!,
-          color,
-          Color.lerp(color, ink, .45)!,
-        ],
-        stops: const [0, .28, .52, 1],
-      ).createShader(const Rect.fromLTRB(-.67, -1, .67, 1)),
+    (
+      base: Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(color, Colors.white, .55)!,
+            color,
+            Color.lerp(color, ink, .62)!,
+          ],
+        ).createShader(const Rect.fromLTRB(-.92, -.92, .92, .92)),
+      collar: Paint()..color = Color.lerp(color, ink, .48)!,
+      head: Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-.36, -.42),
+          radius: .85,
+          colors: [
+            Color.lerp(color, Colors.white, .75)!,
+            color,
+            Color.lerp(color, ink, .68)!,
+          ],
+          stops: const [0, .55, 1],
+        ).createShader(const Rect.fromLTRB(-.5, -.5, .5, .5)),
+    ),
 ];
 
 void _drawPawn(
@@ -180,34 +174,29 @@ void _drawPawn(
   int color, {
   bool selected = false,
 }) {
+  final pawn = _pawnPaints[color];
+  final paint = Paint();
   canvas.save();
   canvas.translate(center.dx, center.dy);
   canvas.scale(radius);
-  final outline = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeJoin = StrokeJoin.round
-    ..strokeWidth = .18
-    ..color = selected ? const Color(0xffffef50) : Colors.white;
-  canvas.drawPath(_pawn, outline);
-  canvas.drawPath(_pawn, _pawnFills[color]);
-  canvas.drawPath(
-    _pawn,
-    outline
-      ..color = ink
-      ..strokeWidth = .095,
+  canvas.drawCircle(
+    Offset.zero,
+    1,
+    paint..color = selected ? const Color(0xffffef50) : Colors.white,
   );
+  canvas.drawCircle(Offset.zero, .93, paint..color = ink);
+  canvas.drawCircle(Offset.zero, .86, pawn.base);
+  if (radius > .2) {
+    canvas.drawCircle(Offset.zero, .64, pawn.collar);
+    canvas.drawCircle(Offset.zero, .57, pawn.base);
+    canvas.drawCircle(Offset.zero, .51, pawn.collar);
+  }
+  canvas.drawCircle(Offset.zero, .48, pawn.head);
   if (radius > .2) {
     canvas.drawCircle(
-      const Offset(-.13, -.69),
+      const Offset(-.17, -.2),
       .09,
-      Paint()..color = Colors.white70,
-    );
-    canvas.drawLine(
-      const Offset(-.54, .64),
-      const Offset(.54, .64),
-      outline
-        ..color = ink.withAlpha(150)
-        ..strokeWidth = .07,
+      paint..color = Colors.white70,
     );
   }
   canvas.restore();
@@ -328,12 +317,9 @@ class Board extends CustomPainter {
       final (ground, height) = move.hop(color);
       final p = ground - Offset(0, height * (move.start < 0 ? 1.45 : .56));
       final radius = .44 + .09 * height;
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: ground + const Offset(0, .35),
-          width: .83 - .2 * height,
-          height: .36,
-        ),
+      canvas.drawCircle(
+        ground + const Offset(.06, .08),
+        .42 - .09 * height,
         paint..color = ink.withAlpha(95),
       );
       _drawPawn(canvas, p, radius, color);
