@@ -1,6 +1,6 @@
 # Pocket Ludo
 
-Play [Pocket Ludo](mobile/) offline against a bot, share a screen with friends, or join a phone-hosted match from a browser on the same hotspot.
+Play [Pocket Ludo](mobile/) offline against a bot, share a screen with friends, or host a game from a PC or phone on the same Wi-Fi or hotspot.
 
 ## Credits
 

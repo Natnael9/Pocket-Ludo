@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:pocket_ludo/lan.dart' show LanServer;
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_ludo/game.dart';
@@ -122,6 +127,82 @@ void main() {
       expect(room.state!['version'], version + 1);
     }
     fail('Never reached the bot turn');
+  });
+
+  test(
+    'PC host toggles code, accepts a native player and synchronizes turns',
+    () async {
+      final server = LanServer(desktop: true, asset: (_) async => Uint8List(0));
+      await server.listen();
+      addTearDown(server.close);
+      const base = '127.0.0.1:$port';
+      Future<WebSocket> open(String path) => WebSocket.connect(
+        'ws://$base/$path',
+        headers: {'Origin': 'http://$base'},
+      );
+      final scan = await open('scan');
+      addTearDown(scan.close);
+      // Other beacons, including the PC's own UDP echo, can refresh the list.
+      final rooms = StreamIterator(
+        scan
+            .map((raw) => jsonDecode(raw) as Map)
+            .distinct((a, b) => a[''] == b['']),
+      );
+      addTearDown(rooms.cancel);
+      expect(await rooms.moveNext(), true);
+      expect(rooms.current.containsKey(''), false);
+      final host = await open('host');
+      addTearDown(host.close);
+      final frames = <Map>[];
+      host.listen((raw) => frames.add(jsonDecode(raw)));
+      await until(() => frames.isNotEmpty);
+      expect(frames.last['seat'], 0);
+      expect(frames.last['locked'], true);
+      expect(await rooms.moveNext(), true);
+      expect(rooms.current[''], true);
+      await expectLater(open('host'), throwsA(isA<WebSocketException>()));
+      await expectLater(open('play/open'), throwsA(isA<WebSocketException>()));
+      host.add(jsonEncode({'locked': false}));
+      await until(() => frames.last['locked'] == false);
+      expect(await rooms.moveNext(), true);
+      expect(rooms.current[''], false);
+      final phone = Room();
+      addTearDown(phone.dispose);
+      await phone.join('127.0.0.1', '');
+      await until(() => phone.count == 2 && frames.last['count'] == 2);
+      host.add(jsonEncode({'locked': true}));
+      await until(() => phone.locked);
+      await expectLater(open('play/open'), throwsA(isA<WebSocketException>()));
+      host.add(jsonEncode({'start': true}));
+      await until(() => phone.state != null);
+      host.add(jsonEncode({'version': 0, 'action': -1}));
+      await until(
+        () =>
+            phone.state!['version'] == 1 && frames.last['game']['version'] == 1,
+      );
+      expect(phone.state, frames.last['game']);
+      await host.close();
+      await until(() => phone.error != null);
+    },
+  );
+
+  test('Nearby games update their lock state and expire', () async {
+    final phone = Room()..scan();
+    addTearDown(phone.dispose);
+    final sender = await RawDatagramSocket.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    addTearDown(sender.close);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    void beacon(String name) =>
+        sender.send(utf8.encode(name), InternetAddress.loopbackIPv4, port);
+    beacon('pocket-ludo-1');
+    await until(() => phone.nearby['127.0.0.1'] == true);
+    beacon('pocket-ludo-open');
+    await until(() => phone.nearby['127.0.0.1'] == false);
+    await Future<void>.delayed(const Duration(seconds: 6));
+    expect(phone.nearby['127.0.0.1'], isNull);
   });
 
   test('Host validates guests and synchronizes four seats', () async {

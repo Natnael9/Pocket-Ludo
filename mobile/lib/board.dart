@@ -375,10 +375,12 @@ class PlayBoard extends StatelessWidget {
     required this.active,
     required this.die,
     required this.onPlay,
+    this.wide = false,
     this.motion,
     this.bots = const [],
   });
   final BoardMotion? motion;
+  final bool wide;
   final List<bool> bots;
   final double width;
   final List pieces, faces;
@@ -476,38 +478,61 @@ class PlayBoard extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [corner(left, false), corner(right, true)],
     );
+    final board = GestureDetector(
+      key: const ValueKey('track'),
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (tap) {
+        if (onPlay == null || active < 0 || die == 0) return;
+        final point = tap.localPosition / (width / 15) - const Offset(.5, .5);
+        final color = colorOf(active, pieces.length);
+        double best = 1.05;
+        int? selected;
+        for (int i = 0; i < 4; i++) {
+          final int d = pieces[active][i];
+          if (!legal(d, die)) continue;
+          final distance = (point - position(color, i, d)).distance;
+          if (distance < best) {
+            best = distance;
+            selected = i;
+          }
+        }
+        if (selected != null) onPlay!(selected);
+      },
+      child: CustomPaint(
+        size: Size.square(width),
+        painter: Board(pieces, active, die, motion),
+      ),
+    );
+    if (wide) {
+      Widget side(int a, int b, bool right) => SizedBox(
+        width: 146,
+        height: width,
+        child: Column(
+          crossAxisAlignment: right
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.end,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [corner(a, right), corner(b, right)],
+        ),
+      );
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          side(0, 3, false),
+          const SizedBox(width: 12),
+          board,
+          const SizedBox(width: 12),
+          side(1, 2, true),
+        ],
+      );
+    }
     return SizedBox(
       width: width,
       child: Column(
         children: [
           ends(0, 1),
           const SizedBox(height: 6),
-          GestureDetector(
-            key: const ValueKey('track'),
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (tap) {
-              if (onPlay == null || active < 0 || die == 0) return;
-              final point =
-                  tap.localPosition / (width / 15) - const Offset(.5, .5);
-              final color = colorOf(active, pieces.length);
-              double best = 1.05;
-              int? selected;
-              for (int i = 0; i < 4; i++) {
-                final int d = pieces[active][i];
-                if (!legal(d, die)) continue;
-                final distance = (point - position(color, i, d)).distance;
-                if (distance < best) {
-                  best = distance;
-                  selected = i;
-                }
-              }
-              if (selected != null) onPlay!(selected);
-            },
-            child: CustomPaint(
-              size: Size.square(width),
-              painter: Board(pieces, active, die, motion),
-            ),
-          ),
+          board,
           const SizedBox(height: 6),
           ends(3, 2),
         ],

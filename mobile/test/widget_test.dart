@@ -5,6 +5,39 @@ import 'package:pocket_ludo/board.dart';
 import 'package:pocket_ludo/game.dart';
 
 void main() {
+  testWidgets('Wide board moves all dice alongside the track', (tester) async {
+    tester.view.physicalSize = const Size(1440, 960);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PlayBoard(
+              width: 840,
+              wide: true,
+              pieces: Game(4).pieces,
+              faces: const [1, 2, 3, 4],
+              active: 0,
+              die: 0,
+              onPlay: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final track = tester.getRect(find.byKey(const ValueKey('track')));
+    expect(track.width, 840);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('die-0'))).right,
+      lessThan(track.left),
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('die-2'))).left,
+      greaterThan(track.right),
+    );
+  });
+
   testWidgets('Back asks before leaving and Stay keeps the match', (
     tester,
   ) async {

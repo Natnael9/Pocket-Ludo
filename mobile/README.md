@@ -4,17 +4,21 @@ Pocket Ludo is a Flutter adaptation of [Yash Kumar Saini’s original Ludo game]
 
 ## Playing offline
 
-Install the app on the host phone. **Single player** pairs you with one computer opponent. No network is needed.
+**Single player** pairs you with a bot. **Local game** lets 2–4 people and bots share one device. Both modes work without a network.
 
-For **Local game**, choose 2–4 players on one phone. Set each color to **Person** or **Bot**, with at least one person. Tap **Start game** and pass the phone when the next person’s color appears. Bots take their turns automatically.
+## Host on a PC or phone
 
-For **hotspot multiplayer**, keep the app open on all phones during play.
+Connect all devices to the same Wi-Fi network or phone hotspot. Internet access is optional.
 
-1. Turn on a personal hotspot in the host phone’s Settings. Friends connect to that hotspot. Shared Wi-Fi also works. Internet access is optional.
-2. On the hotspot phone select **Host game**. Share the six-digit room code with friends.
-3. Friends using the app select **Join game**, tap the detected host or enter its IPv4 address, then enter the room code. If multiple addresses appear, use the hotspot gateway address shown in the guest’s Wi-Fi details.
-4. Friends on a computer or another phone can instead open the exact HTTP address displayed by the host, such as `http://192.168.43.1:41862/`. Select **Join game** in the browser and enter the six-digit code. The web client and its fonts load directly from the host, without an internet connection. Browser players can also play solo and pass-and-play games.
-5. Start when 2–4 players have joined. The host phone takes the first seat.
+* **PC** — From the `mobile` directory, run `dart tool/serve.dart` and open [Pocket Ludo on this computer](http://127.0.0.1:41862/). Leave the server running during play. The first build requires `./tool/build.sh` to generate the browser client. Press Ctrl+C to stop the launcher.
+* **Phone** — Open the updated app.
+
+1. Select **Host game**. Leave **Require room code** on to protect the room, or turn it off for one-tap joining on a trusted network. Changes apply to new arrivals. The code is never broadcast.
+2. On another device, open **Join game** in the updated app or PC launcher. Nearby games appear automatically. Tap an open room to join immediately, or select a locked room and enter the six-digit code.
+3. A guest without the app can open the exact HTTP address shown in the lobby, such as `http://192.168.43.1:41862/`. Select **Join game**. The browser lists the room served by that host. Only the computer running the launcher can control its PC host.
+4. When 2–4 players are connected, the host selects **Start game**.
+
+If discovery is blocked, choose **Enter host IP manually** and use the IPv4 address in the host lobby. Leave the code blank for an open room. A phone cannot use the computer's loopback address (127.0.0.1). Use the Wi-Fi address instead. Check that both devices are on the same network and local clients can reach each other. If the network changes, reopen the lobby.
 
 Keep the host app open. The back arrow and Android Back ask before leaving a game or joined lobby. **Stay** keeps the match open. Closing a browser tab or refreshing it disconnects that player.
 
@@ -38,6 +42,6 @@ flutter test --concurrency=1
 flutter run
 ```
 
-Run `./tool/build.sh` after changes to rebuild the browser client, package it for offline use and build the Android app. The generated files in `browser/` and `build/` are ignored by Git. A plain APK build without generating the browser files supports native clients only. The web output in `build/web/` can also be served as static files for solo and local games. Browser multiplayer requires the phone host and uses the host address that served the page.
+Run `./tool/build.sh` after changes to rebuild the browser client, package it for offline use and build the Android app. The generated files in `browser/` and `build/` are ignored by Git. A plain APK build without generating the browser files supports native clients only. The web output in `build/web/` can also be served as static files for solo and local games. For multiplayer, run the PC launcher or host from a phone. Stop the launcher before running tests because the integration tests use its port.
 
 The Android package is written to `build/app/outputs/flutter-apk/app-release.apk`. The Flutter template uses debug signing for local installation. Configure release signing before publishing. iOS builds require macOS and Xcode with a signing team.

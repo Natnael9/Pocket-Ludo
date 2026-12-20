@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -96,7 +94,8 @@ class Home extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                if (!kIsWeb) option('Host game', Icons.wifi_tethering, 'host'),
+                if (!kIsWeb || pcHost)
+                  option('Host game', Icons.wifi_tethering, 'host'),
                 option('Join game', Icons.group_outlined, 'join'),
               ],
             ),
@@ -136,8 +135,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
 
   final room = Room();
   final ip = TextEditingController(), pin = TextEditingController();
-  final nearby = <String>{};
-  RawDatagramSocket? scanner;
+  bool manual = false;
   bool ready = false, busy = false;
   String? warning;
   @override
@@ -149,11 +147,8 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     } else if (widget.mode == 'host') {
       host();
     } else if (widget.mode == 'join') {
-      if (kIsWeb) {
-        ip.text = Uri.base.host;
-      } else {
-        scan();
-      }
+      if (kIsWeb && !pcHost) ip.text = Uri.base.host;
+      room.scan();
     }
   }
 
@@ -182,31 +177,6 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     refresh();
   }
 
-  Future<void> scan() async {
-    try {
-      final socket = await RawDatagramSocket.bind(
-        InternetAddress.anyIPv4,
-        port,
-      );
-      if (!mounted || ready) {
-        socket.close();
-        return;
-      }
-      scanner = socket;
-      socket.listen((event) {
-        if (event != RawSocketEvent.read) return;
-        final packet = socket.receive();
-        if (packet != null &&
-            utf8.decode(packet.data, allowMalformed: true) == 'pocket-ludo-1' &&
-            nearby.add(packet.address.address)) {
-          refresh();
-        }
-      }, onError: (_) {});
-    } on SocketException {
-      /* Use manual IP entry. */
-    }
-  }
-
   Future<void> connect() async {
     setState(() {
       busy = true;
@@ -214,10 +184,10 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     });
     try {
       await room.join(ip.text.trim(), pin.text.trim());
-      scanner?.close();
       ready = true;
     } catch (_) {
-      warning = 'Check the host IP, room code and hotspot.';
+      warning =
+          'Could not join. Check the room code and that you’re on the same Wi-Fi.';
     }
     busy = false;
     refresh();
@@ -225,12 +195,87 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
-    scanner?.close();
     animation.dispose();
     room.dispose();
     ip.dispose();
     pin.dispose();
     super.dispose();
+  }
+
+  List<Widget> joinLobby() {
+    final locked = room.nearby[ip.text];
+    return [
+      title('Available games'),
+      gap,
+      if (room.nearby.isEmpty) ...[
+        const LinearProgressIndicator(),
+        gap,
+        const Text('Looking for games on this Wi-Fi…'),
+      ],
+      for (final entry in room.nearby.entries)
+        Card(
+          child: ListTile(
+            leading: Icon(entry.value ? Icons.lock_outline : Icons.lock_open),
+            title: Text(entry.key),
+            subtitle: Text(entry.value ? 'Code required' : 'Open game'),
+            trailing: const Icon(Icons.arrow_forward),
+            onTap: busy
+                ? null
+                : () {
+                    ip.text = entry.key;
+                    pin.clear();
+                    setState(() {
+                      warning = null;
+                      manual = false;
+                    });
+                    if (!entry.value) connect();
+                  },
+          ),
+        ),
+      gap,
+      if (!kIsWeb || pcHost)
+        TextButton(
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                  manual = !manual;
+                  ip.clear();
+                  pin.clear();
+                  warning = null;
+                }),
+          child: Text(manual ? 'Back to scan' : 'Enter host IP manually'),
+        ),
+      if (manual)
+        TextField(
+          controller: ip,
+          decoration: const InputDecoration(
+            labelText: 'Host IP',
+            hintText: '192.168.43.1',
+          ),
+        ),
+      if (manual || locked == true) ...[
+        TextField(
+          controller: pin,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: manual
+                ? 'Room code (blank for open games)'
+                : 'Room code',
+          ),
+          onSubmitted: (_) {
+            if (!busy) connect();
+          },
+        ),
+        gap,
+        FilledButton(
+          onPressed: busy ? null : connect,
+          child: Text(busy ? 'Connecting…' : 'Join room'),
+        ),
+      ],
+      if (busy && !manual && locked != true) const CircularProgressIndicator(),
+      if (warning != null)
+        Text(warning!, style: TextStyle(color: colors.first)),
+    ];
   }
 
   @override
@@ -285,7 +330,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(12),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
+                constraints: BoxConstraints(
+                  maxWidth: shown == null ? 520 : 1400,
+                ),
                 child: Column(
                   children: [
                     if (error != null) ...[
@@ -298,62 +345,25 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                       ...game(shown!)
                     else if (widget.mode == 'local')
                       ...localSetup()
-                    else if (widget.mode == 'join' && !ready) ...[
-                      title('Join a room'),
-                      gap,
-                      if (kIsWeb)
-                        Text(
-                          'Enter the code shown on the host phone at ${Uri.base.host}.',
-                        )
-                      else
-                        const Text(
-                          'Connect to the host’s hotspot in Settings. Select a nearby host or enter their IP.',
-                        ),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final addr in nearby)
-                            ActionChip(
-                              label: Text(addr),
-                              onPressed: () => ip.text = addr,
-                            ),
-                        ],
-                      ),
-                      if (!kIsWeb)
-                        TextField(
-                          controller: ip,
-                          decoration: const InputDecoration(
-                            labelText: 'Host IP',
-                            hintText: '192.168.43.1',
-                          ),
-                        ),
-                      TextField(
-                        controller: pin,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Room code',
-                        ),
-                      ),
-                      gap,
-                      if (warning != null)
-                        Text(warning!, style: TextStyle(color: colors.first)),
-                      gap,
-                      FilledButton(
-                        onPressed: busy ? null : connect,
-                        child: Text(busy ? 'Connecting…' : 'Join room'),
-                      ),
-                    ] else if (!ready) ...[
+                    else if (widget.mode == 'join' && !ready)
+                      ...joinLobby()
+                    else if (!ready) ...[
                       const CircularProgressIndicator(),
                     ] else ...[
                       title('Waiting room'),
                       gap,
                       if (widget.mode == 'host') ...[
-                        const Text(
-                          'Share your hotspot or use the same Wi-Fi.\nGive friends this room code.',
-                          textAlign: TextAlign.center,
+                        SwitchListTile(
+                          title: const Text('Require room code'),
+                          subtitle: Text(
+                            room.locked
+                                ? 'Share this code with your players.'
+                                : 'Anyone on this Wi-Fi can join.',
+                          ),
+                          value: room.locked,
+                          onChanged: room.setLocked,
                         ),
-                        gap,
-                        title(room.code),
+                        if (room.locked) title(room.code),
                         gap,
                         if (room.browserReady) ...[
                           const Text('Open on a computer or phone browser'),
@@ -457,14 +467,12 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     final rolling = moving && die == 0;
     final c = colorOf(turn, pieces.length),
         me = colorOf(room.seat, pieces.length);
-    final width = min(
-      510.0,
-      min(
-        MediaQuery.sizeOf(context).width - 24,
-        max(270.0, MediaQuery.sizeOf(context).height - 265),
-      ),
-    );
-    return [
+    final screen = MediaQuery.sizeOf(context);
+    final wide = kIsWeb && screen.width >= 900 && screen.width > screen.height;
+    final width = wide
+        ? min(1040.0, min(screen.width - 350, max(350.0, screen.height - 98)))
+        : min(720.0, min(screen.width - 24, max(270.0, screen.height - 265)));
+    final status = <Widget>[
       title(
         winner >= 0
             ? '${names[c]} wins!'
@@ -476,22 +484,54 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
         colors[c],
       ),
       Text(local ? g['event'] : 'You are ${names[me]}   •   ${g['event']}'),
-      gap,
-      AnimatedBuilder(
-        animation: animation,
-        builder: (_, _) => PlayBoard(
-          motion: moving ? BoardMotion.between(g, next, animation.value) : null,
-          bots: room.bots,
-          width: width,
-          pieces: pieces,
-          faces: (rolling ? next : g)['faces'] ?? const [0, 0, 0, 0],
-          active: winner < 0 ? turn : -1,
-          die: moving ? 0 : die,
-          onPlay: !moving && !automatic && mine && winner < 0
-              ? room.play
-              : null,
-        ),
+    ];
+    final board = AnimatedBuilder(
+      animation: animation,
+      builder: (_, _) => PlayBoard(
+        motion: moving ? BoardMotion.between(g, next, animation.value) : null,
+        bots: room.bots,
+        width: width,
+        wide: wide,
+        pieces: pieces,
+        faces: (rolling ? next : g)['faces'] ?? const [0, 0, 0, 0],
+        active: winner < 0 ? turn : -1,
+        die: moving ? 0 : die,
+        onPlay: !moving && !automatic && mine && winner < 0 ? room.play : null,
       ),
+    );
+    if (wide) {
+      return [
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            board,
+            Positioned(
+              left: 0,
+              child: SizedBox(
+                width: 146,
+                child: Column(
+                  children: [
+                    status.first,
+                    gap,
+                    Text(
+                      local
+                          ? g['event']
+                          : 'You are ${names[me]}\n${g['event']}',
+                      textAlign: TextAlign.center,
+                    ),
+                    if (winner >= 0) ...[gap, menu()],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ];
+    }
+    return [
+      ...status,
+      gap,
+      board,
       if (winner >= 0) ...[gap, menu()],
     ];
   }
