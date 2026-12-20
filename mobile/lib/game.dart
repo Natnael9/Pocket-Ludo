@@ -45,13 +45,18 @@ class Game {
     } else {
       if (action < 0 || action >= 4 || !legal(row[action], roll)) return false;
       final d = row[action] = target(row[action]);
-      bonus = hit(d, apply: true);
-      event = bonus
+      final captured = hit(d, apply: true);
+      bonus = captured || d == 56;
+      event = captured
           ? '$player captured!'
           : d == 56
           ? '$player reached home!'
           : '$player moved · $roll';
-      if (row.every((p) => p == 56)) winner = turn;
+      if (row.every((p) => p == 56)) {
+        winner = turn;
+      } else if (d == 56) {
+        event = '$player reached home! Roll again.';
+      }
     }
     if (!bonus && roll != 6 && winner < 0) turn = (turn + 1) % pieces.length;
     roll = 0;

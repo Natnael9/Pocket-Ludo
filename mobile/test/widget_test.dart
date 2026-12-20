@@ -5,6 +5,37 @@ import 'package:pocket_ludo/board.dart';
 import 'package:pocket_ludo/game.dart';
 
 void main() {
+  test(
+    'Captured stack slides backward after landing and separates into yard slots',
+    () {
+      final game = Game(2)..roll = 3;
+      game.row[0] = 25;
+      game.pieces[1] = [-1, 2, -1, 2];
+      final before = game.snapshot();
+      game.act(0, 0, 0);
+      final after = game.snapshot();
+      BoardMotion at(double progress) =>
+          BoardMotion.between(before, after, progress);
+      expect(at(0).captured.length, 2);
+      expect(at(.2).slideProgress, 0);
+      final move = at(0);
+      final early = at(
+        (move.hopMs + move.slideMs * .15) / move.duration.inMilliseconds,
+      );
+      expect(early.hop(0).$1, position(0, 0, 28));
+      final p = early.slide(2, 1, 2);
+      expect(p.dx, greaterThan(position(2, 1, 2).dx));
+      expect(p.dx, lessThan(position(2, 1, 1).dx));
+      expect(p.dy, position(2, 1, 2).dy);
+      for (final i in [1, 3]) {
+        expect(
+          (at(1).slide(2, i, 2) - position(2, i, -1)).distance,
+          lessThan(.00001),
+        );
+      }
+    },
+  );
+
   test('All shared-square layouts fit and keep every piece separate', () {
     for (int count = 1; count <= 16; count++) {
       for (int i = 0; i < count; i++) {

@@ -42,15 +42,51 @@ Offset position(int c, int i, int d) {
 class BoardMotion {
   final int piece, start, steps;
   final double progress;
-  const BoardMotion(this.piece, this.start, this.steps, this.progress);
+  final List<({int seat, int index, int distance})> captured;
+  const BoardMotion(
+    this.piece,
+    this.start,
+    this.steps,
+    this.progress, [
+    this.captured = const [],
+  ]);
   bool get rolling => piece < 0;
-  Duration get duration => Duration(
-    milliseconds: rolling
-        ? 700
-        : start < 0
-        ? 360
-        : steps * 185,
-  );
+  int get hopMs => rolling
+      ? 700
+      : start < 0
+      ? 360
+      : steps * 185;
+  int get slideMs => captured.isEmpty ? 0 : 650 + captured.first.distance * 28;
+  Duration get duration => Duration(milliseconds: hopMs + slideMs);
+  double get slideProgress => slideMs == 0
+      ? 0
+      : ((progress * duration.inMilliseconds - hopMs) / slideMs).clamp(
+          0.0,
+          1.0,
+        );
+
+  // Follow the track backwards without bouncing, then slide from the
+  // starting star into this pawn's own yard slot at the same speed.
+  Offset slide(int color, int index, int distance) {
+    final yard = position(color, index, -1);
+    final star = position(color, index, 0);
+    final exit = (yard - star).distance;
+    final travelled =
+        Curves.easeInOutSine.transform(slideProgress) * (distance + exit);
+    if (travelled >= distance) {
+      return Offset.lerp(
+        star,
+        yard,
+        ((travelled - distance) / exit).clamp(0.0, 1.0),
+      )!;
+    }
+    final segment = travelled.floor();
+    return Offset.lerp(
+      position(color, index, distance - segment),
+      position(color, index, distance - segment - 1),
+      travelled - segment,
+    )!;
+  }
 
   factory BoardMotion.between(Map before, Map after, double progress) {
     final seat = before['turn'];
@@ -58,14 +94,27 @@ class BoardMotion {
       for (int i = 0; i < 4; i++) {
         final int from = before['pieces'][seat][i],
             to = after['pieces'][seat][i];
-        if (to > from) return BoardMotion(i, from, to - from, progress);
+        if (to > from) {
+          final old = before['pieces'] as List;
+          return BoardMotion(i, from, to - from, progress, [
+            for (int s = 0; s < old.length; s++)
+              if (s != seat)
+                for (int j = 0; j < 4; j++)
+                  if (old[s][j] >= 0 && after['pieces'][s][j] == -1)
+                    (seat: s, index: j, distance: old[s][j] as int),
+          ]);
+        }
       }
     }
     return BoardMotion(-1, 0, 0, progress);
   }
 
   (Offset, double) hop(int color) {
-    final elapsed = steps * progress;
+    final elapsed =
+        steps *
+        (slideMs == 0
+            ? progress
+            : math.min(1.0, progress * duration.inMilliseconds / hopMs));
     final index = math.min(steps - 1, elapsed.floor());
     final t = ((elapsed - index) / .87).clamp(0.0, 1.0);
     final from = position(color, piece, start + index);
@@ -86,6 +135,82 @@ class BoardMotion {
     Offset(index % columns - (inRow - 1) / 2, row - (rows - 1) / 2) * spacing,
     spacing * .46,
   );
+}
+
+// Reuse one silhouette for the yard, shared squares and animated hops.
+// The outline fits inside the same two-unit box as the touch target.
+final _pawn = Path()
+  ..moveTo(-.18, -.23)
+  ..cubicTo(-.62, -.44, -.44, -.91, 0, -.91)
+  ..cubicTo(.44, -.91, .62, -.44, .18, -.23)
+  ..lineTo(.34, -.23)
+  ..cubicTo(.48, -.23, .48, -.04, .34, -.04)
+  ..lineTo(.24, -.04)
+  ..quadraticBezierTo(.25, .25, .50, .47)
+  ..quadraticBezierTo(.58, .52, .58, .63)
+  ..quadraticBezierTo(.72, .65, .72, .80)
+  ..quadraticBezierTo(.72, .91, .60, .91)
+  ..lineTo(-.60, .91)
+  ..quadraticBezierTo(-.72, .91, -.72, .80)
+  ..quadraticBezierTo(-.72, .65, -.58, .63)
+  ..quadraticBezierTo(-.58, .52, -.50, .47)
+  ..quadraticBezierTo(-.25, .25, -.24, -.04)
+  ..lineTo(-.34, -.04)
+  ..cubicTo(-.48, -.04, -.48, -.23, -.34, -.23)
+  ..close();
+
+final _pawnFills = [
+  for (final color in colors)
+    Paint()
+      ..shader = LinearGradient(
+        colors: [
+          color,
+          Color.lerp(color, Colors.white, .36)!,
+          color,
+          Color.lerp(color, ink, .45)!,
+        ],
+        stops: const [0, .28, .52, 1],
+      ).createShader(const Rect.fromLTRB(-.67, -1, .67, 1)),
+];
+
+void _drawPawn(
+  Canvas canvas,
+  Offset center,
+  double radius,
+  int color, {
+  bool selected = false,
+}) {
+  canvas.save();
+  canvas.translate(center.dx, center.dy);
+  canvas.scale(radius);
+  final outline = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeJoin = StrokeJoin.round
+    ..strokeWidth = .18
+    ..color = selected ? const Color(0xffffef50) : Colors.white;
+  canvas.drawPath(_pawn, outline);
+  canvas.drawPath(_pawn, _pawnFills[color]);
+  canvas.drawPath(
+    _pawn,
+    outline
+      ..color = ink
+      ..strokeWidth = .095,
+  );
+  if (radius > .2) {
+    canvas.drawCircle(
+      const Offset(-.13, -.69),
+      .09,
+      Paint()..color = Colors.white70,
+    );
+    canvas.drawLine(
+      const Offset(-.54, .64),
+      const Offset(.54, .64),
+      outline
+        ..color = ink.withAlpha(150)
+        ..strokeWidth = .07,
+    );
+  }
+  canvas.restore();
 }
 
 class Board extends CustomPainter {
@@ -159,11 +284,17 @@ class Board extends CustomPainter {
         paint..color = color,
       );
     }
+    final move = motion;
+    final returning = move != null && move.slideProgress > 0;
     final stacks = <Offset, List<(int, int, int)>>{};
     for (int s = 0; s < pieces.length; s++) {
       final c = colorOf(s, pieces.length);
       for (int i = 0; i < 4; i++) {
-        if (s == active && i == motion?.piece) continue;
+        if (s == active && i == move?.piece) continue;
+        if (returning &&
+            move.captured.any((pawn) => pawn.seat == s && pawn.index == i)) {
+          continue;
+        }
         final int d = pieces[s][i];
         (stacks[position(c, i, d)] ??= []).add((s, c, d));
       }
@@ -188,18 +319,10 @@ class Board extends CustomPainter {
           final (offset, radius) = tokenSlot(j, group.length);
           final p = center + offset;
           final r = home ? .68 : radius;
-          disc(p, r, ink);
-          disc(
-            p,
-            r * .91,
-            movable(token) ? const Color(0xffffef50) : Colors.white,
-          );
-          disc(p, r * .76, colors[token.$2]);
-          disc(p - Offset(r * .22, r * .26), r * .26, Colors.white70);
+          _drawPawn(canvas, p, r, token.$2, selected: movable(token));
         }
       }
     }
-    final move = motion;
     if (move != null && !move.rolling) {
       final color = colorOf(active, pieces.length);
       final (ground, height) = move.hop(color);
@@ -207,16 +330,29 @@ class Board extends CustomPainter {
       final radius = .44 + .09 * height;
       canvas.drawOval(
         Rect.fromCenter(
-          center: ground + const Offset(0, .15),
+          center: ground + const Offset(0, .35),
           width: .83 - .2 * height,
           height: .36,
         ),
         paint..color = ink.withAlpha(95),
       );
-      disc(p, radius + .08, ink);
-      disc(p, radius, Colors.white);
-      disc(p, radius * .82, colors[color]);
-      disc(p - const Offset(.12, .13), .12, Colors.white70);
+      _drawPawn(canvas, p, radius, color);
+      if (returning) {
+        final t = move.slideProgress;
+        for (int j = 0; j < move.captured.length; j++) {
+          final pawn = move.captured[j];
+          final c = colorOf(pawn.seat, pieces.length);
+          final (offset, r) = tokenSlot(j, move.captured.length);
+          final center =
+              move.slide(c, pawn.index, pawn.distance) + offset * (1 - t);
+          _drawPawn(
+            canvas,
+            center,
+            r + (.68 - r) * Curves.easeIn.transform(t),
+            c,
+          );
+        }
+      }
     }
   }
 

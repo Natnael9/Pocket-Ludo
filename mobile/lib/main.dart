@@ -464,7 +464,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
         ),
       gap,
       const Text(
-        'Roll a six to enter. Stars are safe.\nA six or capture gives another roll.',
+        'Roll a six to enter. Stars are safe.\nRoll again on a six, capture or home finish.',
         textAlign: TextAlign.center,
       ),
     ];

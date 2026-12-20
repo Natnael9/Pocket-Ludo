@@ -12,6 +12,24 @@ Future<void> until(bool Function() done) async {
 }
 
 void main() {
+  test('Finishing a pawn keeps the turn until the last pawn wins', () {
+    final game = Game(4)..turn = 2;
+    game.pieces[2] = [53, 55, 56, 56];
+    game.roll = 3;
+    expect(game.act(2, 0, 0), isTrue);
+    expect(game.winner, -1);
+    expect(game.roll, 0);
+    expect(game.turn, 2);
+    expect(game.act(3, 1, -1), isFalse);
+    expect(game.act(2, 1, -1), isTrue);
+
+    final finish = Game(2)..roll = 1;
+    finish.pieces[0] = [56, 56, 56, 55];
+    expect(finish.act(0, 0, 3), isTrue);
+    expect(finish.winner, 0);
+    expect(finish.act(0, 1, -1), isFalse);
+  });
+
   test('Only distinct legal origins require a choice', () {
     final g = Game(2);
     expect(g.forcedMove, isNull);
