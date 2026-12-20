@@ -1,10 +1,41 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:pocket_ludo/profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_ludo/main.dart';
 import 'package:pocket_ludo/board.dart';
 import 'package:pocket_ludo/game.dart';
 
 void main() {
+  testWidgets('Nobbie profile saves name, color and seat across launches', (
+    tester,
+  ) async {
+    const channel = MethodChannel('pocket_ludo/profile');
+    final saved = <String, String>{};
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'read') return saved[call.arguments];
+      saved[call.arguments['key']] = call.arguments['value'];
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(PocketLudo(prefs: await Profile.load()));
+    expect(find.text('Nobbie'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('nickname')), 'Mr X');
+    await tester.tap(find.byKey(const ValueKey('color-3')));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(PocketLudo(prefs: await Profile.load()));
+    expect(find.text('Mr X'), findsOneWidget);
+    expect(find.text('Your color · Blue'), findsOneWidget);
+    await tester.tap(find.text('Single player'));
+    await tester.pumpAndSettle();
+    expect(find.text('You · Blue'), findsOneWidget);
+    final board = tester.widget<PlayBoard>(find.byType(PlayBoard));
+    expect(board.seatColors, [3, 1]);
+    expect(board.labels.first, 'Mr X');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Wide board moves all dice alongside the track', (tester) async {
     tester.view.physicalSize = const Size(1440, 960);
     tester.view.devicePixelRatio = 1;

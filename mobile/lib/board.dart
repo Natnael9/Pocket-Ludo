@@ -182,17 +182,17 @@ void _drawPawn(
   final rim = selected ? const Color(0xffffef50) : Colors.white;
   // Wide elliptical foot, tapered stem, collar and spherical head.
   canvas.save();
-  canvas.translate(0, .48);
-  canvas.scale(.83, .51);
+  canvas.translate(0, .59);
+  canvas.scale(.78, .40);
   canvas.drawCircle(Offset.zero, 1, paint..color = rim);
   canvas.drawCircle(Offset.zero, .94, paint..color = ink);
   canvas.drawCircle(Offset.zero, .84, pawn.base);
   canvas.restore();
   final stem = Path()
-    ..moveTo(-.23, -.19)
-    ..quadraticBezierTo(-.20, .14, -.51, .42)
-    ..quadraticBezierTo(0, .72, .51, .42)
-    ..quadraticBezierTo(.20, .14, .23, -.19)
+    ..moveTo(-.22, -.15)
+    ..cubicTo(-.17, .05, -.22, .28, -.51, .51)
+    ..quadraticBezierTo(0, .78, .51, .51)
+    ..cubicTo(.22, .28, .17, .05, .22, -.15)
     ..close();
   canvas.drawPath(
     stem,
@@ -202,15 +202,15 @@ void _drawPawn(
       ..strokeWidth = .10,
   );
   canvas.drawPath(stem, pawn.base);
-  canvas.drawOval(const Rect.fromLTRB(-.5, -.28, .5, .12), pawn.collar);
-  canvas.drawOval(const Rect.fromLTRB(-.45, -.27, .45, .02), pawn.base);
-  const head = Offset(0, -.46);
+  canvas.drawOval(const Rect.fromLTRB(-.46, -.25, .46, .01), pawn.collar);
+  canvas.drawOval(const Rect.fromLTRB(-.41, -.24, .41, -.06), pawn.base);
+  const head = Offset(0, -.53);
   paint.style = PaintingStyle.fill;
-  canvas.drawCircle(head, .54, paint..color = rim);
-  canvas.drawCircle(head, .49, paint..color = ink);
+  canvas.drawCircle(head, .47, paint..color = rim);
+  canvas.drawCircle(head, .44, paint..color = ink);
   canvas.save();
-  canvas.translate(0, -.46);
-  canvas.drawCircle(Offset.zero, .42, pawn.head);
+  canvas.translate(0, -.53);
+  canvas.drawCircle(Offset.zero, .38, pawn.head);
   if (radius > .2) {
     canvas.drawCircle(
       const Offset(-.14, -.17),
@@ -226,7 +226,9 @@ class Board extends CustomPainter {
   final List pieces;
   final int active, die;
   final BoardMotion? motion;
-  Board(this.pieces, this.active, this.die, this.motion);
+  final List<int>? seatColors;
+  int colorFor(int seat) => seatColors?[seat] ?? colorOf(seat, pieces.length);
+  Board(this.pieces, this.active, this.die, this.motion, [this.seatColors]);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -297,7 +299,7 @@ class Board extends CustomPainter {
     final returning = move != null && move.slideProgress > 0;
     final stacks = <Offset, List<(int, int, int)>>{};
     for (int s = 0; s < pieces.length; s++) {
-      final c = colorOf(s, pieces.length);
+      final c = colorFor(s);
       for (int i = 0; i < 4; i++) {
         if (s == active && i == move?.piece) continue;
         if (returning &&
@@ -333,7 +335,7 @@ class Board extends CustomPainter {
       }
     }
     if (move != null && !move.rolling) {
-      final color = colorOf(active, pieces.length);
+      final color = colorFor(active);
       final (ground, height) = move.hop(color);
       final p = ground - Offset(0, height * (move.start < 0 ? 1.45 : .56));
       final radius = .44 + .09 * height;
@@ -347,7 +349,7 @@ class Board extends CustomPainter {
         final t = move.slideProgress;
         for (int j = 0; j < move.captured.length; j++) {
           final pawn = move.captured[j];
-          final c = colorOf(pawn.seat, pieces.length);
+          final c = colorFor(pawn.seat);
           final (offset, r) = tokenSlot(j, move.captured.length);
           final center =
               move.slide(c, pawn.index, pawn.distance) + offset * (1 - t);
@@ -375,11 +377,18 @@ class PlayBoard extends StatelessWidget {
     required this.active,
     required this.die,
     required this.onPlay,
+    this.seatColors,
+    this.labels = const [],
+    this.mySeat,
     this.wide = false,
     this.motion,
     this.bots = const [],
   });
   final BoardMotion? motion;
+  final List<int>? seatColors;
+  final List<String> labels;
+  final int? mySeat;
+  int colorFor(int seat) => seatColors?[seat] ?? colorOf(seat, pieces.length);
   final bool wide;
   final List<bool> bots;
   final double width;
@@ -390,7 +399,7 @@ class PlayBoard extends StatelessWidget {
   Widget corner(int color, bool right) {
     final seat = List.generate(
       pieces.length,
-      (i) => colorOf(i, pieces.length),
+      (i) => colorFor(i),
     ).indexOf(color);
     final current = seat >= 0 && seat == active;
     final enabled = current && die == 0 && onPlay != null;
@@ -455,11 +464,11 @@ class PlayBoard extends StatelessWidget {
         const SizedBox(width: 7),
         if (seat >= 0)
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: width / 2 - 59),
+            constraints: BoxConstraints(maxWidth: wide ? 88 : width / 2 - 59),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                '${names[color]}\n$score${bots.isNotEmpty && bots[seat] ? ' · Bot' : ''}',
+                '${seat < labels.length ? labels[seat] : names[color]}${seat == mySeat ? " · You" : ""}\n$score${bots.isNotEmpty && bots[seat] ? ' · Bot' : ''}',
                 textAlign: right ? TextAlign.right : TextAlign.left,
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
@@ -484,7 +493,7 @@ class PlayBoard extends StatelessWidget {
       onTapUp: (tap) {
         if (onPlay == null || active < 0 || die == 0) return;
         final point = tap.localPosition / (width / 15) - const Offset(.5, .5);
-        final color = colorOf(active, pieces.length);
+        final color = colorFor(active);
         double best = 1.05;
         int? selected;
         for (int i = 0; i < 4; i++) {
@@ -500,7 +509,7 @@ class PlayBoard extends StatelessWidget {
       },
       child: CustomPaint(
         size: Size.square(width),
-        painter: Board(pieces, active, die, motion),
+        painter: Board(pieces, active, die, motion, seatColors),
       ),
     );
     if (wide) {

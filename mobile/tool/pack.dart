@@ -28,6 +28,9 @@ void main(List<String> args) {
         file.path.substring(site.path.length + 1),
   ];
   for (final path in files) {
+    final target = File("../public/$path");
+    target.parent.createSync(recursive: true);
+    File("${site.path}/$path").copySync(target.path);
     File(
       '${site.path}/$path',
     ).copySync('browser/${path.replaceAll('/', '__')}');

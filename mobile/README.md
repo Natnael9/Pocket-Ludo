@@ -2,6 +2,8 @@
 
 Pocket Ludo is a Flutter adaptation of [Yash Kumar Saini’s original Ludo game](https://github.com/yashksaini/Ludo).
 
+On the first launch your name is **Nobbie**. Edit it on the start screen and pick a preferred color. These choices are saved locally on this device or browser. Your color appears beside your name in the lobby and by the board during play.
+
 ## Playing offline
 
 **Single player** pairs you with a bot. **Local game** lets 2–4 people and bots share one device. Both modes work without a network.
@@ -14,15 +16,14 @@ Connect all devices to the same Wi-Fi network or phone hotspot. Internet access 
 * **Phone** — Open the updated app.
 
 1. Select **Host game**. Leave **Require room code** on to protect the room, or turn it off for one-tap joining on a trusted network. Changes apply to new arrivals. The code is never broadcast.
-2. On another device, open **Join game** in the updated app or PC launcher. Nearby games appear automatically. Tap an open room to join immediately, or select a locked room and enter the six-digit code.
-3. A guest without the app can open the exact HTTP address shown in the lobby, such as `http://192.168.43.1:41862/`. Select **Join game**. The browser lists the room served by that host. Only the computer running the launcher can control its PC host.
-4. When 2–4 players are connected, the host selects **Start game**.
+2. On another device, open **Join game** in the updated app or PC launcher. Choose the host's named game, pick a free color, enter the six-digit code if requested and tap **Join room**.
+3. When 2–4 players are connected, the host selects **Start game**.
 
-If discovery is blocked, choose **Enter host IP manually** and use the IPv4 address in the host lobby. Leave the code blank for an open room. A phone cannot use the computer's loopback address (127.0.0.1). Use the Wi-Fi address instead. Check that both devices are on the same network and local clients can reach each other. If the network changes, reopen the lobby.
+The Android app and PC launcher discover local games. If the hotspot blocks discovery, allow local network access and check that devices can reach each other. Reopen the lobby after changing networks. To play over the internet, use the same [Vercel deployment](../README.md) in both browsers. Online and nearby rooms are separate.
 
 Keep the host app open. The back arrow and Android Back ask before leaving a game or joined lobby. **Stay** keeps the match open. Closing a browser tab or refreshing it disconnects that player.
 
-Allow local network access when prompted. Some phones disable broadcast discovery, especially on iOS. Manual entry works if the network permits connections between devices. If the hotspot blocks local connections, try another phone as host or another Wi-Fi network. Use a trusted network. The host uses plain WebSockets on TCP 41862 and advertises the room via UDP 41862. Leaving during a match ends the session. There is no reconnect or saved game.
+Allow local network access when prompted. Some phones disable broadcast discovery, especially on iOS. If the hotspot blocks local connections, try another phone as host or another Wi-Fi network. Use a trusted network. The host uses plain WebSockets on TCP 41862 and advertises the room via UDP 41862. Leaving during a match ends the session. There is no reconnect or saved game.
 
 ## Rules
 
@@ -42,6 +43,6 @@ flutter test --concurrency=1
 flutter run
 ```
 
-Run `./tool/build.sh` after changes to rebuild the browser client, package it for offline use and build the Android app. The generated files in `browser/` and `build/` are ignored by Git. A plain APK build without generating the browser files supports native clients only. The web output in `build/web/` can also be served as static files for solo and local games. For multiplayer, run the PC launcher or host from a phone. Stop the launcher before running tests because the integration tests use its port.
+Run `./tool/build.sh` after changes to rebuild the browser client, package it for offline use and build the Android app. The generated files in `browser/` and `build/` are ignored by Git. A plain APK build without generating the browser files supports native clients only. The web output in `build/web/` can also be served as static files for solo and local games. The build also refreshes the Vercel client in ../public and the shared rules in ../server. Use Node.js 22 or newer for the server checks. Stop the launcher before running tests because the integration tests use its port.
 
 The Android package is written to `build/app/outputs/flutter-apk/app-release.apk`. The Flutter template uses debug signing for local installation. Configure release signing before publishing. iOS builds require macOS and Xcode with a signing team.

@@ -12,7 +12,7 @@ void main() {
       final room = Room();
       addTearDown(room.dispose);
       await room.host();
-      expect(room.browserReady, isTrue);
+
       const base = '127.0.0.1:$port';
       final client = HttpClient();
       addTearDown(client.close);

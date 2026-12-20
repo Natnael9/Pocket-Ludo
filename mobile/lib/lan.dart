@@ -20,13 +20,32 @@ Packet decode(dynamic raw) {
 }
 
 // Only the sender address is used. Broadcast packets never carry a room code.
+class Listing {
+  const Listing(this.name, this.locked, this.taken);
+  final String name;
+  final bool locked;
+  final List<int> taken;
+  Packet toJson() => {'name': name, 'locked': locked, 'taken': taken};
+  static Listing? parse(dynamic data) {
+    if (data is bool) return Listing('Nobbie', data, const []);
+    if (data is! Map || data['locked'] is! bool || data['taken'] is! List) {
+      return null;
+    }
+    final taken = (data['taken'] as List)
+        .whereType<int>()
+        .where((i) => i >= 0 && i < 4)
+        .toList();
+    return Listing(playerName(data['name']), data['locked'], taken);
+  }
+}
+
 class Discovery {
-  final _seen = <String, ({DateTime time, bool locked})>{};
+  final _seen = <String, ({DateTime time, Listing listing})>{};
   RawDatagramSocket? _socket;
   Timer? _expiry;
   bool _closed = false;
-  Map<String, bool> get rooms => {
-    for (final e in _seen.entries) e.key: e.value.locked,
+  Map<String, Listing> get rooms => {
+    for (final e in _seen.entries) e.key: e.value.listing,
   };
   Future<void> listen(void Function() changed) async {
     try {
@@ -44,12 +63,16 @@ class Discovery {
         final packet = socket.receive();
         if (packet == null) return;
         final message = utf8.decode(packet.data, allowMalformed: true);
-        if (message != 'pocket-ludo-1' && message != 'pocket-ludo-open') return;
+        final info = message == 'pocket-ludo-1' || message == 'pocket-ludo-open'
+            ? Listing('Nobbie', message == 'pocket-ludo-1', const [])
+            : message.startsWith('ludo2:')
+            ? Listing.parse(decode(message.substring(6)))
+            : null;
+        if (info == null) return;
         final address = packet.address.address;
-        final locked = message == 'pocket-ludo-1';
-        final previous = _seen[address];
-        _seen[address] = (time: DateTime.now(), locked: locked);
-        if (previous?.locked != locked) changed();
+        final previous = _seen[address]?.listing;
+        _seen[address] = (time: DateTime.now(), listing: info);
+        if (jsonEncode(previous) != jsonEncode(info)) changed();
       }, onError: (_) {});
       _expiry = Timer.periodic(const Duration(seconds: 1), (_) {
         final old = _seen.length;
@@ -72,8 +95,22 @@ class Discovery {
 
 // One authoritative match, shared by the phone host and the PC launcher.
 class LanServer {
-  LanServer({required this.asset, this.desktop = false, this.onState});
+  LanServer({
+    required this.asset,
+    this.desktop = false,
+    this.onState,
+    this.ownerName = "Nobbie",
+    this.ownerColor = 0,
+  });
   final Future<Uint8List> Function(String) asset;
+  String ownerName;
+  int ownerColor;
+  final _players = <WebSocket, ({String name, int color})>{};
+  List<int> get _colors => [
+    ownerColor,
+    for (final peer in _peers) _players[peer]!.color,
+  ];
+  Listing get listing => Listing(ownerName, locked, _colors);
   final bool desktop;
   final void Function(Packet)? onState;
   HttpServer? _http;
@@ -139,7 +176,7 @@ class LanServer {
     if (!_open) return;
     try {
       _socket?.send(
-        utf8.encode(locked ? 'pocket-ludo-1' : 'pocket-ludo-open'),
+        utf8.encode('ludo2:${jsonEncode(listing)}'),
         InternetAddress('255.255.255.255'),
         port,
       );
@@ -149,14 +186,14 @@ class LanServer {
   }
 
   void _sendRooms(WebSocket ws) {
-    final rooms = <String, bool>{};
+    final rooms = <String, Listing>{};
     if (desktop && _localScans.contains(ws)) {
       rooms
         ..addAll(_discovery.rooms)
         ..removeWhere((ip, _) => addresses.contains(ip));
     }
     // An empty key means the same address that served this browser client.
-    if (_open) rooms[''] = locked;
+    if (_open) rooms[''] = listing;
     ws.add(jsonEncode(rooms));
   }
 
@@ -225,11 +262,17 @@ class LanServer {
     final host =
         path == '/host' && desktop && loopback && same && _owner == null;
     final scan = path == '/scan' && same;
+    final requested = int.tryParse(request.uri.queryParameters['color'] ?? '');
+    final selectedName = playerName(request.uri.queryParameters['name']);
+    final valid = requested == null || (requested >= 0 && requested < 4);
     final guest =
+        valid &&
+        (requested == null || !_colors.contains(requested)) &&
         path == '/play/${locked ? code : "open"}' &&
         _open &&
         (origins == null || same || pcOrigin);
-    if (!WebSocketTransformer.isUpgradeRequest(request) ||
+    if (!valid ||
+        !WebSocketTransformer.isUpgradeRequest(request) ||
         !(host || scan || guest)) {
       request.response.statusCode = 403;
       await request.response.close();
@@ -261,9 +304,20 @@ class LanServer {
       return;
     }
     if (host) {
+      ownerName = selectedName;
+      ownerColor = requested ?? 0;
       _owner = ws;
       await _interfaces();
     } else {
+      final free = [
+        for (int c in [2, 1, 3, 0])
+          if (!_colors.contains(c)) c,
+      ];
+      if (free.isEmpty || (requested != null && !free.contains(requested))) {
+        await ws.close(1008, 'Color taken');
+        return;
+      }
+      _players[ws] = (name: selectedName, color: requested ?? free.first);
       _peers.add(ws);
     }
     ws.listen(
@@ -301,6 +355,7 @@ class LanServer {
       _end();
       return;
     }
+    _players.remove(ws);
     if (!_peers.remove(ws) || _closed) return;
     if (_game != null) {
       if (_game!.winner >= 0) return;
@@ -318,7 +373,7 @@ class LanServer {
   void start() {
     if (!_hosting || count < 2 || _game != null) return;
     _beacon?.cancel();
-    _game = Game(count);
+    _game = Game(count, colors: _colors);
     _publish();
   }
 
@@ -332,17 +387,14 @@ class LanServer {
 
   void _publish() {
     final state = {
+      'names': [ownerName, for (final peer in _peers) _players[peer]!.name],
+      'colors': _colors,
       'count': count,
       'game': _game?.snapshot(),
       'error': _error,
       'locked': locked,
     };
-    final owner = <String, dynamic>{
-      ...state,
-      'seat': 0,
-      'code': code,
-      'addresses': addresses,
-    };
+    final owner = <String, dynamic>{...state, 'seat': 0, 'code': code};
     onState?.call(owner);
     _owner?.add(jsonEncode(owner));
     for (int i = 0; i < _peers.length; i++) {
@@ -371,6 +423,7 @@ class LanServer {
       ws.close();
     }
     _peers.clear();
+    _players.clear();
     _game = null;
     _error = null;
     _broadcastRooms();

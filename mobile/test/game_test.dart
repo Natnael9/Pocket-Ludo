@@ -146,12 +146,12 @@ void main() {
       final rooms = StreamIterator(
         scan
             .map((raw) => jsonDecode(raw) as Map)
-            .distinct((a, b) => a[''] == b['']),
+            .distinct((a, b) => a['']?['locked'] == b['']?['locked']),
       );
       addTearDown(rooms.cancel);
       expect(await rooms.moveNext(), true);
       expect(rooms.current.containsKey(''), false);
-      final host = await open('host');
+      final host = await open('host?name=Mr%20X&color=3');
       addTearDown(host.close);
       final frames = <Map>[];
       host.listen((raw) => frames.add(jsonDecode(raw)));
@@ -159,17 +159,25 @@ void main() {
       expect(frames.last['seat'], 0);
       expect(frames.last['locked'], true);
       expect(await rooms.moveNext(), true);
-      expect(rooms.current[''], true);
+      expect(rooms.current['']['locked'], true);
       await expectLater(open('host'), throwsA(isA<WebSocketException>()));
       await expectLater(open('play/open'), throwsA(isA<WebSocketException>()));
       host.add(jsonEncode({'locked': false}));
       await until(() => frames.last['locked'] == false);
       expect(await rooms.moveNext(), true);
-      expect(rooms.current[''], false);
-      final phone = Room();
+      expect(rooms.current['']['locked'], false);
+      expect(rooms.current['']['name'], 'Mr X');
+      expect(rooms.current['']['taken'], [3]);
+      await expectLater(
+        open('play/open?name=Sam&color=3'),
+        throwsA(isA<WebSocketException>()),
+      );
+      final phone = Room(name: 'Lina', preferred: 1);
       addTearDown(phone.dispose);
       await phone.join('127.0.0.1', '');
       await until(() => phone.count == 2 && frames.last['count'] == 2);
+      expect(phone.labels, ['Mr X', 'Lina']);
+      expect(phone.seatColors, [3, 1]);
       host.add(jsonEncode({'locked': true}));
       await until(() => phone.locked);
       await expectLater(open('play/open'), throwsA(isA<WebSocketException>()));
@@ -198,9 +206,9 @@ void main() {
     void beacon(String name) =>
         sender.send(utf8.encode(name), InternetAddress.loopbackIPv4, port);
     beacon('pocket-ludo-1');
-    await until(() => phone.nearby['127.0.0.1'] == true);
+    await until(() => phone.nearby['127.0.0.1']?.locked == true);
     beacon('pocket-ludo-open');
-    await until(() => phone.nearby['127.0.0.1'] == false);
+    await until(() => phone.nearby['127.0.0.1']?.locked == false);
     await Future<void>.delayed(const Duration(seconds: 6));
     expect(phone.nearby['127.0.0.1'], isNull);
   });

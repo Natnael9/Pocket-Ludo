@@ -6,16 +6,46 @@ int cell(int color, int distance) => (13 * color + distance) % 52;
 bool legal(int pos, int die) =>
     die > 0 && (pos < 0 ? die == 6 : pos + die <= 56);
 
+String playerName(Object? input) {
+  if (input is! String) return 'Nobbie';
+  final clean = input.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (clean.isEmpty ||
+      clean.runes.length > 20 ||
+      !RegExp(r"^[\p{L}\p{M}\p{N} ’'_-]+$", unicode: true).hasMatch(clean)) {
+    return 'Nobbie';
+  }
+  return clean;
+}
+
 class Game {
-  Game(int count, {Random? random})
-    : dice = random ?? Random.secure(),
+  Game(int count, {Random? random, List<int>? colors})
+    : seatColors = List.unmodifiable(
+        colors ?? List.generate(count, (s) => colorOf(s, count)),
+      ),
+      dice = random ?? Random.secure(),
       pieces = List.generate(count, (_) => List.filled(4, -1));
+  final List<int> seatColors;
   final Random dice;
+  factory Game.restore(Map state) {
+    final colors = List<int>.from(state['colors']);
+    final g = Game(colors.length, colors: colors);
+    for (int i = 0; i < colors.length; i++) {
+      g.pieces[i] = List<int>.from(state['pieces'][i]);
+    }
+    g.faces.setAll(0, List<int>.from(state['faces']));
+    g.turn = state['turn'];
+    g.roll = state['roll'];
+    g.last = state['last'];
+    g.winner = state['winner'];
+    g.version = state['version'];
+    g.event = state['event'];
+    return g;
+  }
   final faces = List<int>.filled(4, 0);
   final List<List<int>> pieces;
   int turn = 0, roll = 0, last = 0, winner = -1, version = 0;
   String event = 'Roll to begin';
-  int color(int s) => colorOf(s, pieces.length);
+  int color(int s) => seatColors[s];
   String get player => names[color(turn)];
   List<int> get row => pieces[turn];
 
@@ -103,6 +133,7 @@ class Game {
   }
 
   Map<String, dynamic> snapshot() => {
+    'colors': seatColors,
     'pieces': [for (final row in pieces) List<int>.of(row)],
     'turn': turn,
     'roll': roll,

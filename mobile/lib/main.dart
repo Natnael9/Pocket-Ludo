@@ -1,14 +1,65 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:pocket_ludo/profile.dart';
 import 'board.dart';
 import 'game.dart';
 import 'room.dart';
 
-void main() => runApp(const PocketLudo());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  Profile? prefs;
+  try {
+    prefs = await Profile.load();
+  } catch (_) {
+    /* Storage can be disabled by the browser. */
+  }
+  runApp(PocketLudo(prefs: prefs));
+}
+
+Widget colorChoices(int selected, List<int> taken, ValueChanged<int> choose) =>
+    Wrap(
+      spacing: 8,
+      alignment: WrapAlignment.center,
+      children: [
+        for (int i = 0; i < 4; i++)
+          Semantics(
+            label: names[i],
+            selected: selected == i,
+            button: true,
+            enabled: !taken.contains(i),
+            child: IconButton(
+              key: ValueKey('color-$i'),
+              tooltip: taken.contains(i) ? '${names[i]} is taken' : names[i],
+              onPressed: taken.contains(i) ? null : () => choose(i),
+              icon: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors[i].withAlpha(taken.contains(i) ? 60 : 255),
+                  border: selected == i
+                      ? Border.all(width: 2, color: ink)
+                      : null,
+                ),
+                child: Icon(
+                  taken.contains(i)
+                      ? Icons.close
+                      : selected == i
+                      ? Icons.check
+                      : null,
+                  color: taken.contains(i) ? ink : Colors.white,
+                  size: 21,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
 
 class PocketLudo extends StatelessWidget {
-  const PocketLudo({super.key});
+  const PocketLudo({super.key, this.prefs});
+  final Profile? prefs;
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -23,7 +74,7 @@ class PocketLudo extends StatelessWidget {
         ),
       ),
     ),
-    home: const Home(),
+    home: Home(prefs: prefs),
   );
 }
 
@@ -34,17 +85,52 @@ Widget title(String text, [Color color = ink]) => Text(
 );
 const gap = SizedBox(height: 16);
 
-class Home extends StatelessWidget {
-  const Home({super.key});
+class Home extends StatefulWidget {
+  const Home({super.key, this.prefs});
+  final Profile? prefs;
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  late final nickname = TextEditingController(
+    text: playerName(widget.prefs?.name),
+  );
+  late int selected = (widget.prefs?.color ?? 0) % 4;
+  String? invalid;
+  @override
+  void dispose() {
+    nickname.dispose();
+    super.dispose();
+  }
+
+  void save(String value) {
+    final clean = playerName(value);
+    final ok = clean == value.trim().replaceAll(RegExp(r'\s+'), ' ');
+    setState(
+      () =>
+          invalid = ok ? null : 'Use a name with up to 20 letters or numbers.',
+    );
+    if (ok) widget.prefs?.saveName(clean);
+  }
+
   @override
   Widget build(BuildContext context) {
     Widget option(String label, IconData icon, String mode) => Padding(
       padding: const EdgeInsets.only(top: 12),
       child: FilledButton.icon(
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => MatchPage(mode)),
-        ),
+        onPressed: invalid != null
+            ? null
+            : () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => MatchPage(
+                    mode,
+                    name: playerName(nickname.text),
+                    preferred: selected,
+                  ),
+                ),
+              ),
         icon: Icon(icon),
         label: Text(label),
       ),
@@ -79,7 +165,33 @@ class Home extends StatelessWidget {
                   ],
                 ),
                 gap,
-                const Text('Four pieces. One race home.'),
+                SizedBox(
+                  width: 260,
+                  child: TextField(
+                    key: const ValueKey('nickname'),
+                    controller: nickname,
+                    onChanged: save,
+                    textAlign: TextAlign.center,
+                    maxLength: 20,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      labelText: 'Your name',
+                      errorText: invalid,
+                      counterText: '',
+                      suffixIcon: const Icon(Icons.edit_outlined),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                gap,
+                Text(
+                  'Your color · ${names[selected]}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                colorChoices(selected, [], (color) {
+                  setState(() => selected = color);
+                  widget.prefs?.saveColor(color);
+                }),
                 gap,
                 option('Single player', Icons.smart_toy_outlined, 'solo'),
                 option('Local game', Icons.people_alt_outlined, 'local'),
@@ -94,9 +206,13 @@ class Home extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                if (!kIsWeb || pcHost)
+                if (!kIsWeb || pcHost || online)
                   option('Host game', Icons.wifi_tethering, 'host'),
                 option('Join game', Icons.group_outlined, 'join'),
+                if (online) ...[
+                  gap,
+                  const Text('Your game name is visible to online players.'),
+                ],
               ],
             ),
           ),
@@ -108,7 +224,14 @@ class Home extends StatelessWidget {
 
 class MatchPage extends StatefulWidget {
   final String mode;
-  const MatchPage(this.mode, {super.key});
+  final String name;
+  final int preferred;
+  const MatchPage(
+    this.mode, {
+    super.key,
+    required this.name,
+    required this.preferred,
+  });
   @override
   State<MatchPage> createState() => _MatchState();
 }
@@ -133,9 +256,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     animation.forward(from: 0);
   }
 
-  final room = Room();
-  final ip = TextEditingController(), pin = TextEditingController();
-  bool manual = false;
+  late final room = Room(name: widget.name, preferred: widget.preferred);
+  final pin = TextEditingController();
+  String? selectedRoom;
   bool ready = false, busy = false;
   String? warning;
   @override
@@ -147,7 +270,6 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     } else if (widget.mode == 'host') {
       host();
     } else if (widget.mode == 'join') {
-      if (kIsWeb && !pcHost) ip.text = Uri.base.host;
       room.scan();
     }
   }
@@ -172,7 +294,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       await room.host();
       ready = true;
     } catch (_) {
-      room.error = 'Cannot open room. Check Wi-Fi and try again.';
+      room.error = 'Unable to host a game right now. Please try again.';
     }
     refresh();
   }
@@ -183,11 +305,15 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       warning = null;
     });
     try {
-      await room.join(ip.text.trim(), pin.text.trim());
+      final key = selectedRoom!;
+      await room.join(
+        key,
+        room.nearby[key]?.locked == true ? pin.text.trim() : '',
+      );
       ready = true;
     } catch (_) {
       warning =
-          'Could not join. Check the room code and that you’re on the same Wi-Fi.';
+          'Could not join. Check the color and room code, then try again.';
     }
     busy = false;
     refresh();
@@ -197,86 +323,98 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   void dispose() {
     animation.dispose();
     room.dispose();
-    ip.dispose();
+
     pin.dispose();
     super.dispose();
   }
 
   List<Widget> joinLobby() {
-    final locked = room.nearby[ip.text];
+    final listing = room.nearby[selectedRoom];
+    final unavailable = listing?.taken.contains(room.preferred) ?? false;
     return [
       title('Available games'),
       gap,
       if (room.nearby.isEmpty) ...[
         const LinearProgressIndicator(),
         gap,
-        const Text('Looking for games on this Wi-Fi…'),
+        Text(
+          online ? 'Waiting for an online game…' : 'Looking for nearby games…',
+        ),
       ],
       for (final entry in room.nearby.entries)
         Card(
           child: ListTile(
-            leading: Icon(entry.value ? Icons.lock_outline : Icons.lock_open),
-            title: Text(entry.key),
-            subtitle: Text(entry.value ? 'Code required' : 'Open game'),
-            trailing: const Icon(Icons.arrow_forward),
+            selected: entry.key == selectedRoom,
+            leading: Icon(
+              entry.value.locked ? Icons.lock_outline : Icons.lock_open,
+            ),
+            title: Text("${entry.value.name}’s game"),
+            subtitle: Text(entry.value.locked ? 'Code required' : 'Open game'),
+            trailing: Text('${entry.value.taken.length}/4'),
             onTap: busy
                 ? null
                 : () {
-                    ip.text = entry.key;
+                    selectedRoom = entry.key;
                     pin.clear();
-                    setState(() {
-                      warning = null;
-                      manual = false;
-                    });
-                    if (!entry.value) connect();
+                    final free = [
+                      for (int i = 0; i < 4; i++)
+                        if (!entry.value.taken.contains(i)) i,
+                    ];
+                    if (!free.contains(room.preferred)) {
+                      room.preferred = free.firstOrNull;
+                    }
+                    setState(() => warning = null);
                   },
           ),
         ),
-      gap,
-      if (!kIsWeb || pcHost)
-        TextButton(
-          onPressed: busy
-              ? null
-              : () => setState(() {
-                  manual = !manual;
-                  ip.clear();
-                  pin.clear();
-                  warning = null;
-                }),
-          child: Text(manual ? 'Back to scan' : 'Enter host IP manually'),
+      if (listing != null) ...[
+        gap,
+        Text(unavailable ? 'Choose another color' : 'Choose your color'),
+        colorChoices(
+          room.preferred ?? -1,
+          listing.taken,
+          (c) => setState(() => room.preferred = c),
         ),
-      if (manual)
-        TextField(
-          controller: ip,
-          decoration: const InputDecoration(
-            labelText: 'Host IP',
-            hintText: '192.168.43.1',
+        if (listing.locked)
+          TextField(
+            controller: pin,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(
+              labelText: 'Room code',
+              counterText: '',
+            ),
           ),
-        ),
-      if (manual || locked == true) ...[
-        TextField(
-          controller: pin,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: manual
-                ? 'Room code (blank for open games)'
-                : 'Room code',
-          ),
-          onSubmitted: (_) {
-            if (!busy) connect();
-          },
-        ),
         gap,
         FilledButton(
-          onPressed: busy ? null : connect,
-          child: Text(busy ? 'Connecting…' : 'Join room'),
+          onPressed: busy || unavailable || room.preferred == null
+              ? null
+              : connect,
+          child: Text(busy ? 'Joining…' : 'Join room'),
         ),
       ],
-      if (busy && !manual && locked != true) const CircularProgressIndicator(),
       if (warning != null)
         Text(warning!, style: TextStyle(color: colors.first)),
     ];
   }
+
+  Widget roster() => Column(
+    children: [
+      for (int i = 0; i < room.labels.length; i++)
+        ListTile(
+          leading: Icon(Icons.circle, color: colors[room.seatColors[i]]),
+          title: Text(room.labels[i]),
+          subtitle: Text(names[room.seatColors[i]]),
+          trailing: Text(
+            i == room.seat
+                ? 'You'
+                : i == 0
+                ? 'Host'
+                : '',
+          ),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +460,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                 ? 'Single player'
                 : widget.mode == 'local'
                 ? 'Local game'
-                : 'Hotspot multiplayer',
+                : online
+                ? 'Online game'
+                : 'Multiplayer',
           ),
         ),
         body: SafeArea(
@@ -350,7 +490,11 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                     else if (!ready) ...[
                       const CircularProgressIndicator(),
                     ] else ...[
-                      title('Waiting room'),
+                      title(
+                        room.labels.isEmpty
+                            ? 'Waiting room'
+                            : "${room.labels.first}’s game",
+                      ),
                       gap,
                       if (widget.mode == 'host') ...[
                         SwitchListTile(
@@ -358,26 +502,17 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                           subtitle: Text(
                             room.locked
                                 ? 'Share this code with your players.'
-                                : 'Anyone on this Wi-Fi can join.',
+                                : online
+                                ? 'Anyone online can join.'
+                                : 'Anyone nearby can join.',
                           ),
                           value: room.locked,
                           onChanged: room.setLocked,
                         ),
                         if (room.locked) title(room.code),
                         gap,
-                        if (room.browserReady) ...[
-                          const Text('Open on a computer or phone browser'),
-                          for (final ip in room.addresses)
-                            SelectableText(
-                              'http://$ip:$port/',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                        ] else
-                          Text('Host IP · ${room.addresses.join(" / ")}'),
-                        gap,
                       ],
+                      roster(),
                       Text('${room.count} of 4 players connected'),
                       gap,
                       if (widget.mode == 'host')
@@ -426,11 +561,15 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Row(
             children: [
-              Icon(Icons.circle, color: colors[colorOf(i, players)], size: 18),
+              Icon(
+                Icons.circle,
+                color: colors[(widget.preferred + colorOf(i, players)) % 4],
+                size: 18,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  names[colorOf(i, players)],
+                  names[(widget.preferred + colorOf(i, players)) % 4],
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
@@ -465,31 +604,50 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     final moving = next != null;
     final automatic = g['forced'] != null;
     final rolling = moving && die == 0;
-    final c = colorOf(turn, pieces.length),
-        me = colorOf(room.seat, pieces.length);
+    final palette = List<int>.from(
+      g['colors'] ??
+          List.generate(pieces.length, (i) => colorOf(i, pieces.length)),
+    );
+    final c = palette[turn], me = palette[room.seat];
+    final current = room.labels.length > turn ? room.labels[turn] : names[c];
+    final cue = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.circle, color: colors[me], size: 15),
+        const SizedBox(width: 6),
+        Text(
+          'You · ${names[me]}',
+          style: const TextStyle(fontWeight: FontWeight.bold, color: ink),
+        ),
+      ],
+    );
     final screen = MediaQuery.sizeOf(context);
     final wide = kIsWeb && screen.width >= 900 && screen.width > screen.height;
     final width = wide
         ? min(1040.0, min(screen.width - 350, max(350.0, screen.height - 98)))
-        : min(720.0, min(screen.width - 24, max(270.0, screen.height - 265)));
+        : min(720.0, min(screen.width - 24, max(270.0, screen.height - 286)));
     final status = <Widget>[
       title(
         winner >= 0
-            ? '${names[c]} wins!'
+            ? '$current wins!'
             : local
             ? "${names[c]}${mine ? '' : ' bot'}’s turn"
             : mine
             ? 'Your turn'
-            : '${names[c]}’s turn',
+            : '$current’s turn',
         colors[c],
       ),
-      Text(local ? g['event'] : 'You are ${names[me]}   •   ${g['event']}'),
+      if (!local) cue,
+      Text(g['event']),
     ];
     final board = AnimatedBuilder(
       animation: animation,
       builder: (_, _) => PlayBoard(
         motion: moving ? BoardMotion.between(g, next, animation.value) : null,
         bots: room.bots,
+        labels: room.labels,
+        seatColors: palette,
+        mySeat: local ? null : room.seat,
         width: width,
         wide: wide,
         pieces: pieces,
@@ -513,12 +671,8 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                   children: [
                     status.first,
                     gap,
-                    Text(
-                      local
-                          ? g['event']
-                          : 'You are ${names[me]}\n${g['event']}',
-                      textAlign: TextAlign.center,
-                    ),
+                    if (!local) cue,
+                    Text(g['event'], textAlign: TextAlign.center),
                     if (winner >= 0) ...[gap, menu()],
                   ],
                 ),

@@ -6,7 +6,9 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'game.dart';
 import 'lan.dart';
-export 'lan.dart' show Packet, port;
+import 'online.dart';
+export 'lan.dart' show Packet, port, Listing;
+export 'online.dart' show online;
 
 bool get pcHost =>
     kIsWeb &&
@@ -14,6 +16,17 @@ bool get pcHost =>
     Uri.base.port == port;
 
 class Room extends ChangeNotifier {
+  Room({this.name = 'Nobbie', this.preferred});
+  final String name;
+  int? preferred;
+  List<String> labels = [];
+  List<int> seatColors = [];
+  late final OnlineSession cloud = OnlineSession(_receive, (message) {
+    if (!closed) {
+      error = message;
+      notifyListeners();
+    }
+  });
   Timer? _timer;
   LanServer? _server;
   Discovery? _discovery;
@@ -22,12 +35,12 @@ class Room extends ChangeNotifier {
   WebSocket? _client;
   Game? _game;
   Packet? state;
-  Map<String, bool> nearby = {};
+  Map<String, Listing> nearby = {};
   int seat = 0, count = 1;
-  bool solo = false, closed = false, locked = true, browserReady = false;
+  bool solo = false, closed = false, locked = true;
   String? error;
   String code = '';
-  List<String> addresses = [];
+
   List<bool> bots = const [];
   bool get offline => bots.isNotEmpty;
 
@@ -42,25 +55,37 @@ class Room extends ChangeNotifier {
     }
     bots = List.unmodifiable(seats);
     count = bots.length;
-    _game = Game(count);
+    final start = preferred ?? 0;
+    seatColors = [
+      for (int s = 0; s < count; s++) (start + colorOf(s, count)) % 4,
+    ];
+    labels = [
+      for (int i = 0; i < count; i++)
+        bots[i]
+            ? 'Bot'
+            : i == bots.indexOf(false)
+            ? name
+            : 'Player ${i + 1}',
+    ];
+    _game = Game(count, colors: seatColors);
     _publish();
   }
 
   Future<void> host() async {
+    if (online) {
+      await cloud.enter(null, name, preferred ?? 0, '');
+      return;
+    }
     if (kIsWeb) {
       if (!pcHost) throw StateError('Open the PC launcher on this computer');
-      browserReady = true;
+
       await _web(Uri.base.host, '/host');
       return;
     }
-    try {
-      await rootBundle.load('browser/index.html');
-      browserReady = true;
-    } catch (_) {
-      /* Phone-only build. */
-    }
     if (closed) return;
     _server = LanServer(
+      ownerName: name,
+      ownerColor: preferred ?? 0,
       asset: (name) async {
         final data = await rootBundle.load(name);
         return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
@@ -73,6 +98,10 @@ class Room extends ChangeNotifier {
   void scan() {
     stopScan();
     nearby = {};
+    if (online) {
+      cloud.scan(_list);
+      return;
+    }
     if (!kIsWeb) {
       final discovery = Discovery();
       _discovery = discovery;
@@ -90,13 +119,19 @@ class Room extends ChangeNotifier {
     channel.ready.catchError((_) {});
     channel.stream.listen((data) {
       if (closed || channel != _scan) return;
-      nearby = {
-        for (final e in decode(data).entries)
-          if (e.value is bool)
-            e.key.isEmpty ? Uri.base.host : e.key: e.value as bool,
-      };
-      notifyListeners();
+      _list(decode(data));
     }, onError: (_) {});
+  }
+
+  void _list(Packet data) {
+    nearby = {};
+    for (final entry in data.entries) {
+      final info = Listing.parse(entry.value);
+      if (info != null) {
+        nearby[entry.key.isEmpty ? Uri.base.host : entry.key] = info;
+      }
+    }
+    notifyListeners();
   }
 
   void stopScan() {
@@ -114,9 +149,8 @@ class Room extends ChangeNotifier {
     error = msg['error'];
     locked = msg['locked'] ?? true;
     if (msg['code'] is String) code = msg['code'];
-    if (msg['addresses'] is List) {
-      addresses = List<String>.from(msg['addresses']);
-    }
+    labels = (msg['names'] as List? ?? []).map(playerName).toList();
+    seatColors = List<int>.from(msg['colors'] ?? []);
     notifyListeners();
   }
 
@@ -134,9 +168,20 @@ class Room extends ChangeNotifier {
     );
   }
 
+  Map<String, String> get _identity => {
+    'name': name,
+    if (preferred != null) 'color': '$preferred',
+  };
+
   Future<void> _web(String host, String path) async {
     final channel = WebSocketChannel.connect(
-      Uri(scheme: 'ws', host: host, port: port, path: path),
+      Uri(
+        scheme: 'ws',
+        host: host,
+        port: port,
+        path: path,
+        queryParameters: _identity,
+      ),
     );
     try {
       await channel.ready.timeout(const Duration(seconds: 7));
@@ -157,6 +202,15 @@ class Room extends ChangeNotifier {
     if (pin.isNotEmpty && !RegExp(r'^\d{6}$').hasMatch(pin)) {
       throw const FormatException();
     }
+    if (online) {
+      try {
+        await cloud.enter(address, name, preferred ?? 0, pin);
+      } catch (_) {
+        cloud.scan(_list);
+        rethrow;
+      }
+      return;
+    }
     final path = '/play/${pin.isEmpty ? "open" : pin}';
     if (kIsWeb) {
       await _web(pcHost ? address : Uri.base.host, path);
@@ -168,7 +222,13 @@ class Room extends ChangeNotifier {
       final http = HttpClient()..connectionTimeout = const Duration(seconds: 5);
       try {
         final ws = await WebSocket.connect(
-          'ws://$address:$port$path',
+          Uri(
+            scheme: 'ws',
+            host: address,
+            port: port,
+            path: path,
+            queryParameters: _identity,
+          ).toString(),
           customClient: http,
         ).timeout(const Duration(seconds: 7));
         if (closed) {
@@ -186,11 +246,19 @@ class Room extends ChangeNotifier {
   }
 
   void setLocked(bool value) {
+    if (online) {
+      cloud.command('lock', {'locked': value});
+      return;
+    }
     _server?.setLocked(value);
     _browser?.sink.add(jsonEncode({'locked': value}));
   }
 
   void start() {
+    if (online) {
+      cloud.command('start');
+      return;
+    }
     _server?.start();
     _browser?.sink.add(jsonEncode({'start': true}));
   }
@@ -201,6 +269,8 @@ class Room extends ChangeNotifier {
     if (offline) {
       final player = _game!.turn;
       if (!bots[player]) _apply(player, version, action);
+    } else if (online) {
+      cloud.command('play', {'version': version, 'action': action});
     } else if (_server != null) {
       _server!.play(0, version, action);
     } else {
@@ -233,6 +303,7 @@ class Room extends ChangeNotifier {
   @override
   void dispose() {
     closed = true;
+    if (online) cloud.dispose();
     stopScan();
     _timer?.cancel();
     _server?.close();
