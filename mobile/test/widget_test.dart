@@ -18,10 +18,50 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Looking for nearby games…'), findsOneWidget);
-      expect(find.text('Scan to join'), findsNothing);
+      expect(find.text('Scan to join'), findsOneWidget);
       await tester.tap(find.text('Refresh'));
       await tester.pump();
       expect(find.text('Looking for nearby games…'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'Android scanner rejects unrelated QR codes and keeps discovery available',
+    (tester) async {
+      const channel = MethodChannel('pocket_ludo/qr');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var calls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'scan');
+        calls++;
+        if (calls == 1) return 'https://example.org';
+        if (calls == 2) throw PlatformException(code: 'permission');
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const PocketLudo());
+      final scan = find.text('Scan to join');
+      await tester.ensureVisible(scan);
+      await tester.pumpAndSettle();
+      expect(calls, 0);
+      await tester.tap(scan);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(
+        find.textContaining('displayed in a Pocket Ludo lobby'),
+        findsOneWidget,
+      );
+      await tester.tap(scan);
+      await tester.pump();
+      expect(find.textContaining('Allow camera access'), findsOneWidget);
+      await tester.tap(scan);
+      await tester.pump();
+      expect(calls, 3);
+      expect(find.textContaining('Allow camera access'), findsNothing);
+      expect(find.text('Refresh'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),

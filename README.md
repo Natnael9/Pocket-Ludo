@@ -2,7 +2,7 @@
 
 Play Ludo with **2–4 people on separate devices** over the same Wi-Fi network or phone hotspot. One phone or PC hosts the game. No internet connection is needed during play.
 
-**[Download Pocket Ludo v1.1.1 for Android (APK)](downloads/Pocket-Ludo.apk?raw=true)**
+**[Download Pocket Ludo v1.2.0 for Android (APK)](downloads/Pocket-Ludo.apk?raw=true)**
 
 Only the host needs the Android app or PC launcher. This APK uses the Android debug signing key.
 
@@ -10,7 +10,7 @@ Only the host needs the Android app or PC launcher. This APK uses the Android de
 
 1. Turn on a phone hotspot or use a shared Wi-Fi network. Connect every player to it. If the phone says there’s no internet, stay connected.
 2. On Android, open Pocket Ludo and tap **Host game**. On a PC, use the [local launcher](mobile/README.md#host-on-a-pc-or-phone) and select **Host game**.
-3. Each guest scans the lobby QR code **once** with their phone camera and opens the link. The host serves the game directly. The guest joins automatically with a free color.
+3. Each guest scans the lobby QR code **once**. In the Android app, tap **Scan to join**. Guests without the app can use their phone camera and open the local link. The host assigns each guest a free color.
 4. When 2–4 players are in the lobby, the host taps **Start game**.
 
 No internet, account, app installation for guests, or second scan is needed. Share the QR code only with your players. It includes the room code when the room is locked.
@@ -20,6 +20,8 @@ No internet, account, app installation for guests, or second scan is needed. Sha
 Use the phone’s camera to open the QR link, even if you have never visited the website. If you already have [Pocket Ludo on Vercel](https://pocket-ludo.vercel.app/) open or cached, **Hotspot game** → **Scan to join** opens the same local game. A browser on its own can join a game. Hosting requires the Android app or PC launcher.
 
 ### Playing from the Android app
+
+Tap **Scan to join** on the home screen or in **Nearby devices**. Allow camera access and point the camera at the host’s QR code. The app joins the room directly, including when a code is required. The scanner works offline.
 
 Tap **Nearby devices** to join without scanning. The list updates automatically and shows each host’s name, local address, player count and whether the room requires a code. Select a host, choose a free color, enter the code if requested and tap **Join room**. Tap **Refresh** after switching networks.
 

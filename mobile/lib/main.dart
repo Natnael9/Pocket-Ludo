@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:pocket_ludo/profile.dart';
@@ -242,8 +243,7 @@ class _HomeState extends State<Home> {
                     option('Host game', Icons.wifi_tethering, 'host'),
                   if (androidDiscovery) ...[
                     option('Nearby devices', Icons.devices, 'join'),
-                    const SizedBox(height: 8),
-                    const Text('Join a game without scanning a QR code.'),
+                    option('Scan to join', Icons.qr_code_scanner, 'scan'),
                   ] else
                     option('Join game', Icons.group_outlined, 'join'),
                 ],
@@ -313,8 +313,13 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       joinInvite();
     } else if (widget.mode == 'host') {
       host();
-    } else if (widget.mode == 'join') {
+    } else if (joining) {
       room.scan();
+      if (widget.mode == 'scan') {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) scanAndroidRoom();
+        });
+      }
     }
   }
 
@@ -363,6 +368,44 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     refresh();
   }
 
+  bool get joining => widget.mode == 'join' || widget.mode == 'scan';
+
+  Future<void> scanAndroidRoom() async {
+    if (busy || !androidDiscovery) return;
+    setState(() {
+      busy = true;
+      warning = null;
+      selectedRoom = null;
+      pin.clear();
+    });
+    final preferred = room.preferred;
+    try {
+      const scanner = MethodChannel('pocket_ludo/qr');
+      final raw = await scanner.invokeMethod<String>('scan');
+      if (!mounted || raw == null) return;
+      final invite = parseRoomQr(raw);
+      if (invite == null) {
+        warning = 'Scan the QR code displayed in a Pocket Ludo lobby.';
+        return;
+      }
+      // The host assigns a free color even if our preferred color is taken.
+      room.preferred = null;
+      await room.join(invite.address, invite.pin);
+      ready = true;
+    } on PlatformException catch (e) {
+      warning = e.code == 'permission'
+          ? 'Allow camera access in Android settings or choose a nearby device.'
+          : 'Camera unavailable. Choose a nearby device instead.';
+    } catch (_) {
+      warning =
+          'Could not join. Check the hotspot and scan the current room code.';
+    } finally {
+      if (!ready) room.preferred = preferred;
+      busy = false;
+      refresh();
+    }
+  }
+
   Future<void> connect() async {
     setState(() {
       busy = true;
@@ -400,9 +443,22 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
         title('Nearby devices'),
         gap,
         const Text(
-          'Connect to the same Wi-Fi or hotspot. Ask your friend to tap Host game, then select their device below.',
+          'Connect to the same Wi-Fi or hotspot. Scan the host’s QR code or select their device below.',
           textAlign: TextAlign.center,
         ),
+        gap,
+        FilledButton.icon(
+          onPressed: busy ? null : scanAndroidRoom,
+          icon: const Icon(Icons.qr_code_scanner),
+          label: const Text('Scan to join'),
+        ),
+        if (busy && selectedRoom == null) const Text('Joining…'),
+        if (warning != null && selectedRoom == null)
+          Text(
+            warning!,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colors.first),
+          ),
         TextButton.icon(
           onPressed: busy
               ? null
@@ -487,7 +543,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
           child: Text(busy ? 'Joining…' : 'Join room'),
         ),
       ],
-      if (warning != null)
+      if (warning != null && (!androidDiscovery || selectedRoom != null))
         Text(warning!, style: TextStyle(color: colors.first)),
     ];
   }
@@ -578,7 +634,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                       ...game(shown!)
                     else if (widget.mode == 'local')
                       ...localSetup()
-                    else if (widget.mode == 'join' && !ready)
+                    else if (joining && !ready)
                       ...joinLobby()
                     else if (widget.mode == 'hotspot')
                       ...hotspotSetup()

@@ -35,3 +35,15 @@ String? inviteToken(String? invite, int pagePort) {
   if (pagePort != port || invite == null) return null;
   return RegExp(r'^join=(open|[0-9]{6})$').firstMatch(invite)?.group(1);
 }
+
+// Match exactly the URL printed by the host. Never open arbitrary scanned links.
+({String address, String pin})? parseRoomQr(String text) {
+  if (text.length > 64) return null;
+  final uri = Uri.tryParse(text);
+  if (uri == null || !uri.hasAuthority) return null;
+  final base = guestUrl(uri.host);
+  if (base == null || text != '$base#${uri.fragment}') return null;
+  final token = inviteToken(uri.fragment, uri.port);
+  if (token == null) return null;
+  return (address: uri.host, pin: token == 'open' ? '' : token);
+}
