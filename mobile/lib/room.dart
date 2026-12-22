@@ -86,6 +86,8 @@ class Room extends ChangeNotifier {
     await _server!.listen();
   }
 
+  bool get discoveryFailed => _discovery?.failed ?? false;
+
   void scan() {
     stopScan();
     nearby = {};

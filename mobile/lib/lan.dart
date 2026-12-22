@@ -44,6 +44,7 @@ class Discovery {
   RawDatagramSocket? _socket;
   Timer? _expiry;
   bool _closed = false;
+  bool failed = false;
   Map<String, Listing> get rooms => {
     for (final e in _seen.entries) e.key: e.value.listing,
   };
@@ -82,7 +83,10 @@ class Discovery {
         if (old != _seen.length) changed();
       });
     } on SocketException {
-      /* Direct addresses still work without UDP. */
+      if (!_closed) {
+        failed = true;
+        changed();
+      }
     }
   }
 

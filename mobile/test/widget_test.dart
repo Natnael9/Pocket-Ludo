@@ -7,6 +7,26 @@ import 'package:pocket_ludo/board.dart';
 import 'package:pocket_ludo/game.dart';
 
 void main() {
+  testWidgets(
+    'Android opens and refreshes Nearby devices without a camera',
+    (tester) async {
+      await tester.pumpWidget(const PocketLudo());
+      final nearby = find.text('Nearby devices');
+      await tester.ensureVisible(nearby);
+      await tester.pumpAndSettle();
+      await tester.tap(nearby);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Looking for nearby games…'), findsOneWidget);
+      expect(find.text('Scan to join'), findsNothing);
+      await tester.tap(find.text('Refresh'));
+      await tester.pump();
+      expect(find.text('Looking for nearby games…'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('Nobbie profile saves name, color and seat across launches', (
     tester,
   ) async {

@@ -206,6 +206,13 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     void beacon(String name) =>
         sender.send(utf8.encode(name), InternetAddress.loopbackIPv4, port);
+    beacon('ludo2:{"name":"Lina","locked":true,"taken":[0,3]}');
+    await until(() => phone.nearby['127.0.0.1']?.name == 'Lina');
+    expect(phone.nearby['127.0.0.1']!.taken, [0, 3]);
+    phone.scan();
+    expect(phone.nearby, isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(phone.discoveryFailed, isFalse);
     beacon('pocket-ludo-1');
     await until(() => phone.nearby['127.0.0.1']?.locked == true);
     beacon('pocket-ludo-open');

@@ -1,12 +1,16 @@
 import 'dart:math';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:pocket_ludo/profile.dart';
 import 'board.dart';
 import 'game.dart';
 import 'room.dart';
 import 'hotspot.dart';
+
+bool get androidDiscovery =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -236,7 +240,12 @@ class _HomeState extends State<Home> {
                   ),
                   if (!kIsWeb || pcHost)
                     option('Host game', Icons.wifi_tethering, 'host'),
-                  option('Join game', Icons.group_outlined, 'join'),
+                  if (androidDiscovery) ...[
+                    option('Nearby devices', Icons.devices, 'join'),
+                    const SizedBox(height: 8),
+                    const Text('Join a game without scanning a QR code.'),
+                  ] else
+                    option('Join game', Icons.group_outlined, 'join'),
                 ],
                 gap,
                 const Text(
@@ -273,15 +282,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   final roles = [false, false, true, true];
   final pending = <Packet>[];
   Packet? shown;
-  late final AnimationController animation = AnimationController(vsync: this)
-    ..addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        setState(() {
-          shown = pending.removeAt(0);
-        });
-        if (pending.isNotEmpty) animateNext();
-      }
-    });
+  late final AnimationController animation;
 
   void animateNext() {
     animation.duration = BoardMotion.between(shown!, pending.first, 0).duration;
@@ -296,6 +297,15 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    animation = AnimationController(vsync: this)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          setState(() {
+            shown = pending.removeAt(0);
+          });
+          if (pending.isNotEmpty) animateNext();
+        }
+      });
     room.addListener(refresh);
     if (widget.mode == 'solo') {
       room.single();
@@ -310,6 +320,13 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
 
   void refresh() {
     if (!mounted) return;
+    if (selectedRoom != null &&
+        !busy &&
+        !room.nearby.containsKey(selectedRoom)) {
+      selectedRoom = null;
+      pin.clear();
+      warning = 'That game is no longer available.';
+    }
     final next = room.state;
     if (next != null) {
       final previous = pending.isEmpty ? shown : pending.last;
@@ -379,12 +396,39 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     final listing = room.nearby[selectedRoom];
     final unavailable = listing?.taken.contains(room.preferred) ?? false;
     return [
-      title('Available games'),
+      if (androidDiscovery) ...[
+        title('Nearby devices'),
+        gap,
+        const Text(
+          'Connect to the same Wi-Fi or hotspot. Ask your friend to tap Host game, then select their device below.',
+          textAlign: TextAlign.center,
+        ),
+        TextButton.icon(
+          onPressed: busy
+              ? null
+              : () {
+                  setState(() {
+                    selectedRoom = null;
+                    warning = null;
+                    pin.clear();
+                    room.scan();
+                  });
+                },
+          icon: const Icon(Icons.refresh),
+          label: const Text('Refresh'),
+        ),
+      ] else
+        title('Available games'),
       gap,
-      if (room.nearby.isEmpty) ...[
+      if (room.discoveryFailed)
+        const Text(
+          'Could not listen for nearby games. Check local network access and try again.',
+          textAlign: TextAlign.center,
+        )
+      else if (room.nearby.isEmpty) ...[
         const LinearProgressIndicator(),
         gap,
-        Text('Looking for nearby games…'),
+        const Text('Looking for nearby games…'),
       ],
       for (final entry in room.nearby.entries)
         Card(
@@ -394,7 +438,12 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
               entry.value.locked ? Icons.lock_outline : Icons.lock_open,
             ),
             title: Text("${entry.value.name}’s game"),
-            subtitle: Text(entry.value.locked ? 'Code required' : 'Open game'),
+            subtitle: Text(
+              [
+                if (androidDiscovery) entry.key,
+                entry.value.locked ? 'Code required' : 'Open game',
+              ].join(' · '),
+            ),
             trailing: Text('${entry.value.taken.length}/4'),
             onTap: busy
                 ? null
