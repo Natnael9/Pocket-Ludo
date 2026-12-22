@@ -1,4 +1,3 @@
-/server/engine.cjs.deps
 .vercel/
 .env
 .env.*
