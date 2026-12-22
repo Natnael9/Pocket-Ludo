@@ -2,6 +2,10 @@
 
 Play Ludo with **2–4 people on separate devices** over the same Wi-Fi network or phone hotspot. One phone or PC hosts the game. No internet connection is needed during play.
 
+**[Download Pocket Ludo for Android (APK)](downloads/Pocket-Ludo.apk?raw=true)**
+
+Open the APK on each Android phone to install Pocket Ludo. This test build uses the Android debug signing key.
+
 ## Play nearby
 
 ### 1. Connect your devices
