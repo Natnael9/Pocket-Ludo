@@ -157,6 +157,7 @@ void main() {
       host.listen((raw) => frames.add(jsonDecode(raw)));
       await until(() => frames.isNotEmpty);
       expect(frames.last['seat'], 0);
+      expect(frames.last['addresses'], server.addresses);
       expect(frames.last['locked'], true);
       expect(await rooms.moveNext(), true);
       expect(rooms.current['']['locked'], true);

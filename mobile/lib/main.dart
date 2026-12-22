@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:pocket_ludo/profile.dart';
@@ -99,6 +100,27 @@ class _HomeState extends State<Home> {
   );
   late int selected = (widget.prefs?.color ?? 0) % 4;
   String? invalid;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb) return;
+    if (inviteToken(initialInvite, Uri.base.port) == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MatchPage(
+            'lanInvite',
+            name: playerName(nickname.text),
+            preferred: selected,
+          ),
+        ),
+      );
+    });
+  }
+
   @override
   void dispose() {
     nickname.dispose();
@@ -277,6 +299,8 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     room.addListener(refresh);
     if (widget.mode == 'solo') {
       room.single();
+    } else if (widget.mode == 'lanInvite') {
+      joinInvite();
     } else if (widget.mode == 'host') {
       host();
     } else if (widget.mode == 'join') {
@@ -297,6 +321,19 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       }
     }
     setState(() {});
+  }
+
+  Future<void> joinInvite() async {
+    final token = inviteToken(initialInvite, Uri.base.port)!;
+    // The server assigns an available color, even on a guest's first visit.
+    room.preferred = null;
+    try {
+      await room.join(Uri.base.host, token == 'open' ? '' : token);
+      ready = true;
+    } catch (_) {
+      room.error = 'This invite is unavailable. Scan the current host code.';
+    }
+    refresh();
   }
 
   Future<void> host() async {
@@ -427,11 +464,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final error = room.error;
-    final hotspot = room.hotspot;
-    final hosting = widget.mode == 'host' || hotspot?.host == true;
-    final connected = ready || (hotspot != null && room.labels.isNotEmpty);
+    final hosting = widget.mode == 'host';
     final inSession =
-        error == null && (shown != null ? shown!['winner'] == -1 : connected);
+        error == null && (shown != null ? shown!['winner'] == -1 : ready);
     return PopScope<void>(
       canPop: !inSession,
       onPopInvokedWithResult: (didPop, _) async {
@@ -496,9 +531,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                       ...localSetup()
                     else if (widget.mode == 'join' && !ready)
                       ...joinLobby()
-                    else if (widget.mode == 'hotspot' && !connected)
+                    else if (widget.mode == 'hotspot')
                       ...hotspotSetup()
-                    else if (!connected) ...[
+                    else if (!ready) ...[
                       const CircularProgressIndicator(),
                     ] else ...[
                       title(
@@ -512,37 +547,42 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                           title: const Text('Require room code'),
                           subtitle: Text(
                             room.locked
-                                ? 'Share this code with your players.'
+                                ? 'Scanning the QR code includes the room code.'
                                 : 'Anyone nearby can join.',
                           ),
                           value: room.locked,
                           onChanged: room.setLocked,
                         ),
                         if (room.locked) title(room.code),
-                        for (final ip in room.addresses)
-                          if (guestUrl(ip) != null)
-                            SelectableText('Guest address: ${guestUrl(ip)}'),
+                        if (room.count < 4 &&
+                            room.addresses.every((ip) => guestUrl(ip) == null))
+                          const Text(
+                            'Connect to Wi-Fi or turn on your hotspot, then reopen the room to get a QR code.',
+                            textAlign: TextAlign.center,
+                          ),
+                        if (room.count < 4 && room.code.isNotEmpty)
+                          for (final ip in room.addresses)
+                            if (guestUrl(ip) != null)
+                              Column(
+                                children: [
+                                  QrImageView(
+                                    data:
+                                        "${guestUrl(ip)}#join=${room.locked ? room.code : 'open'}",
+                                    backgroundColor: Colors.white,
+                                    size: 190,
+                                    semanticsLabel: 'Scan to join on $ip',
+                                  ),
+                                  Text('Scan with your phone camera · $ip'),
+                                ],
+                              ),
                         gap,
                       ],
                       roster(),
                       Text('${room.count} of 4 players connected'),
                       gap,
-                      if (hotspot != null &&
-                          hotspot.host &&
-                          room.count < 4) ...[
-                        if (hotspot.warning != null) Text(hotspot.warning!),
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.qr_code),
-                          label: const Text('Invite player'),
-                          onPressed: hotspot.pairing ? null : hotspot.invite,
-                        ),
-                        gap,
-                      ],
                       if (hosting)
                         FilledButton(
-                          onPressed: room.count >= 2 && hotspot?.pairing != true
-                              ? room.start
-                              : null,
+                          onPressed: room.count >= 2 ? room.start : null,
                           child: const Text('Start game'),
                         )
                       else
@@ -564,61 +604,22 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   );
 
   List<Widget> hotspotSetup() => [
-    title('Hotspot game'),
+    title('Join a hotspot game'),
     gap,
     const Text(
-      'Open Pocket Ludo in a browser on each device. Connect to the same Wi-Fi or hotspot.',
+      'One player opens Host game in the Android app or PC launcher. Connect to their Wi-Fi or hotspot, then scan the QR code in their lobby.',
       textAlign: TextAlign.center,
-    ),
-    gap,
-    FilledButton.icon(
-      icon: const Icon(Icons.wifi),
-      label: const Text('Host game'),
-      onPressed: () => room.browserGame(true),
     ),
     gap,
     FilledButton.icon(
       icon: const Icon(Icons.qr_code_scanner),
-      label: const Text('Join game'),
-      onPressed: () => room.browserGame(false),
+      label: const Text('Scan to join'),
+      onPressed: () => scanInvite(),
     ),
     gap,
     const Text(
-      'Host selects Invite player. Scan their code, then show your reply code to the host.',
+      'You can also use your phone camera. The game opens directly from the host without internet.',
       textAlign: TextAlign.center,
-    ),
-    if (room.hotspot?.warning != null) Text(room.hotspot!.warning!),
-    gap,
-    ExpansionTile(
-      title: const Text('Join an Android app or PC host'),
-      children: [
-        const Text(
-          'Open the guest address on your trusted network. Choose Join game on the local page.',
-        ),
-        gap,
-        TextField(
-          controller: pin,
-          keyboardType: TextInputType.url,
-          decoration: InputDecoration(
-            labelText: 'Host IP address',
-            hintText: '192.168.1.10',
-            errorText: warning,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        gap,
-        OutlinedButton(
-          onPressed: () {
-            final url = guestUrl(pin.text);
-            if (url == null) {
-              setState(() => warning = 'Enter a private Wi-Fi IPv4 address.');
-            } else {
-              openAddress(url);
-            }
-          },
-          child: const Text('Open local game'),
-        ),
-      ],
     ),
   ];
 

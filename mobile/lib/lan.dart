@@ -394,7 +394,12 @@ class LanServer {
       'error': _error,
       'locked': locked,
     };
-    final owner = <String, dynamic>{...state, 'seat': 0, 'code': code};
+    final owner = <String, dynamic>{
+      ...state,
+      'seat': 0,
+      'code': code,
+      if (desktop) 'addresses': addresses,
+    };
     onState?.call(owner);
     _owner?.add(jsonEncode(owner));
     for (int i = 0; i < _peers.length; i++) {

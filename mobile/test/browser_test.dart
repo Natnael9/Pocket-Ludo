@@ -41,7 +41,11 @@ void main() {
       final frames = guest
           .map((data) => jsonDecode(data) as Map)
           .asBroadcastStream();
-      expect((await frames.first)['seat'], 1);
+      final joined = await frames.first;
+      expect(joined['seat'], 1);
+      expect(joined['colors'], [0, 2]);
+      expect(joined.containsKey('code'), isFalse);
+      expect(joined.containsKey('addresses'), isFalse);
       final started = frames.first;
       room.start();
       expect((await started)['game']['version'], 0);

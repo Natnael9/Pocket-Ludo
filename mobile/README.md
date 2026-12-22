@@ -16,10 +16,10 @@ Connect all devices to the same Wi-Fi network or phone hotspot. Internet access 
 * **Phone** — Open the updated app.
 
 1. Select **Host game**. Leave **Require room code** on to protect the room, or turn it off for one-tap joining on a trusted network. Changes apply to new arrivals. The code is never broadcast.
-2. On another device, open **Join game** in the updated app or PC launcher. Choose the host's named game, pick a free color, enter the six-digit code if requested and tap **Join room**.
+2. Have each guest scan the lobby QR code with their phone camera and open the local link. This works offline, even without a previously installed or cached app. The guest automatically joins the room and gets a free color. The Android app and PC launcher also support **Join game** through local discovery.
 3. When 2–4 players are connected, the host selects **Start game**.
 
-The Android app and PC launcher discover local games. If the hotspot blocks discovery, allow local network access and check that devices can reach each other. Reopen the lobby after changing networks. The [Home Screen version](../README.md#play-nearby-in-a-browser) supports browser hotspot games with QR pairing, solo play and shared-screen play. Guests can also enter the Android or PC host’s local address.
+The Android app and PC launcher discover local games. If the hotspot blocks discovery, allow local network access and check that devices can reach each other. Reopen the lobby after changing networks. The [Home Screen version](../README.md#join-with-one-scan-fully-offline) can scan the same QR code through **Hotspot game** → **Scan to join**. It can also play solo and shared-screen games. A web-only browser cannot host a local server.
 
 Keep the host app open. The back arrow and Android Back ask before leaving a game or joined lobby. **Stay** keeps the match open. Closing a browser tab or refreshing it disconnects that player.
 
@@ -43,13 +43,13 @@ flutter test --concurrency=1
 flutter run
 ```
 
-Run `./tool/build.sh` after changes to rebuild the browser client, package it for offline use and build the Android app. The generated files in `browser/` and `build/` are ignored by Git. A plain APK build without generating the browser files supports native clients only. Serve `../public/` for web play. It includes the hotspot pairing scripts and offline cache configuration. The build also refreshes the static Home Screen client and its offline cache in `../public/`. Use Node.js 22 or newer for the server checks. Stop the launcher before running tests because the integration tests use its port.
+Run `./tool/build.sh` after changes to rebuild the browser client, package it for offline use and build the Android app. The generated files in `browser/` and `build/` are ignored by Git. A plain APK build without generating the browser files supports native clients only. Serve `../public/` for web play. It includes the guest scanner and offline cache configuration. The build also refreshes the static Home Screen client and its offline cache in `../public/`. Use Node.js 22 or newer for the server checks. Stop the launcher before running tests because the integration tests use its port.
 
 The Android package is written to `build/app/outputs/flutter-apk/app-release.apk`. The Flutter template uses debug signing for local installation. Configure release signing before publishing. iOS builds require macOS and Xcode with a signing team.
 
 ## Test browser hotspot play
 
-Run `flutter test` from `mobile/` to check host authority, color assignment, lobby disconnects and guest addresses. For a browser test, install `playwright-core@1.56.1` in a temporary directory and run the following from the repository root with Chrome installed.
+Build the guest bundle first and run `flutter test` in `mobile/`. For the end-to-end test, connect to a private Wi-Fi network, stop the PC launcher and run the following from the repository root with Chrome and Dart installed.
 
 ```sh
 tools=$(mktemp -d)
@@ -57,6 +57,6 @@ npm install --prefix "$tools" playwright-core@1.56.1
 NODE_PATH="$tools/node_modules" node mobile/tool/hotspot_smoke.cjs
 ```
 
-Set `CHROME_EXECUTABLE` if Chrome is outside `/usr/bin/google-chrome`. Two browser contexts reload from offline caches, exchange QR codes through simulated camera streams and verify that the host’s roll reaches the guest. Test on physical devices too, since local network permissions and hotspot isolation vary.
+Set `CHROME_EXECUTABLE` if Chrome is outside `/usr/bin/google-chrome`. The test launches the PC host, reloads the web scanner from its offline cache, supplies the lobby QR image through a simulated camera, and checks that the host’s roll reaches the guest. Test on physical devices too, since network permissions and hotspot isolation vary.
 
-The static site bundles `qrcode-generator@1.4.4` and `jsqr@1.4.0` in `public/qr.js` for offline use. Their licenses are in `public/qr-licenses.txt`.
+The static site bundles `jsqr@1.4.0` in `public/qr.js` for offline scanning. Its license is in `public/qr-licenses.txt`. The host renders QR codes with `qr_flutter`.

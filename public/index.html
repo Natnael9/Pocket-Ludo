@@ -27,6 +27,11 @@
 <body>
   <div id="loading">Loading Pocket Ludo…</div>
   <script>
+    // Consume the invitation before Flutter uses the URL fragment for routing.
+    window.pocketInvite = location.hash.slice(1);
+    if (/^join=/.test(window.pocketInvite)) {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
     window.addEventListener('flutter-first-frame', () => document.getElementById('loading')?.remove());
   </script>
   <script src="flutter_bootstrap.js" async></script>
