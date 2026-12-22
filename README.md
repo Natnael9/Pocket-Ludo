@@ -1,21 +1,59 @@
 # Pocket Ludo
 
-Play [Pocket Ludo](mobile/) offline against a bot, share a screen with friends, or host a game from a PC or phone on the same Wi-Fi or hotspot.
+Play Ludo with **2–4 people on separate devices** over the same Wi-Fi network or phone hotspot. One phone or PC hosts the game. No internet connection is needed during play.
 
-## Save Pocket Ludo on an iPhone
+## Play nearby
 
-Online rooms are paused. A future static deployment can serve the installable version from `public/` over HTTPS. It offers single player and shared-screen games. Nearby multiplayer stays in the native app and PC launcher.
+### 1. Connect your devices
 
-1. Open the deployed site in Safari. Tap **Share**, then **Add to Home Screen**.
-2. Enable **Open as Web App** if offered and tap **Add**.
-3. Launch Pocket Ludo from its icon while still connected. Let the game finish loading and caching, then test it in airplane mode. If iOS clears website data, open the app with a connection again.
+Join the same Wi-Fi network, or turn on a phone hotspot and have everyone else connect to it. Allow local network access when prompted. Use a trusted network.
 
-See [Apple's iPhone instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Names and colors are stored locally. A Home Screen installation can have its own storage.
+### 2. Host a game
 
-### Optional static hosting
+Choose one device to host the match.
 
-For a future Vercel deployment, import the repository root using the Other preset. The checked-in `vercel.json` verifies the static bundle and serves `public/`. No backend, database or credentials are required. Run `node server/verify.cjs` with Node 22 or newer to verify the release. Use `mobile/tool/build.sh` after source changes to rebuild it.
+- **Phone** — Open the native Pocket Ludo app.
+- **PC** — From the `mobile` directory, run `dart tool/serve.dart` and open [Pocket Ludo on this PC](http://127.0.0.1:41862/). If this is your first time running the launcher, run `./tool/build.sh` first. Keep the terminal open during play.
+
+Choose your name and color, then select **Host game**. Leave **Require room code** on and share the six-digit code with your friends. You can turn it off if everyone on the network is welcome to join.
+
+### 3. Join from another device
+
+Open the native app or PC launcher and select **Join game**. If a PC is hosting, guests can also open the **Guest address** printed in the host’s terminal in their browser and select **Join game**.
+
+1. Select the host’s game from the nearby list.
+2. Pick an available color and enter the room code if prompted.
+3. Tap **Join room**.
+
+### 4. Start the match
+
+Once 2–4 players appear in the lobby, the host selects **Start game**. Tap the highlighted die on your turn. Roll a six to bring a pawn out and get all four pawns home to win. See the [full rules](mobile/README.md#rules).
+
+**Keep the host app open.** Closing or refreshing a browser tab disconnects that player. If a player leaves during a match, the session ends and cannot be resumed.
+
+## Can’t find a nearby game?
+
+- Check that everyone is on the same network and that the host has opened the lobby.
+- Allow local network access on each device. If you switched networks, reopen the lobby.
+- If the hotspot blocks connections between devices, try another phone as host or switch to Wi-Fi.
+- If you opened the Vercel site, switch to the native app, PC launcher, or the PC host’s guest address for nearby play.
+
+See the [network and device notes](mobile/README.md#host-on-a-pc-or-phone) for discovery limitations and port details.
+
+## Playing on one screen
+
+[Play Pocket Ludo on Vercel](https://pocket-ludo.vercel.app/) for **Single player** against a bot or **Local game** with 2–4 people and bots sharing one device. The Vercel version supports these two modes only.
+
+To play offline on an iPhone, open the link in Safari, tap **Share** → **Add to Home Screen**, enable **Open as Web App** if offered, and tap **Add**. Launch it once while connected and let it finish loading before going offline. If iOS clears website data, reopen it while connected. See [Apple’s iPhone instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
 
 ## Credits
 
-Pocket Ludo by Natnael Ashenafi, based on the [original Ludo game](https://github.com/yashksaini/Ludo) by Yash Kumar Saini.
+[Yash Kumar Saini](https://github.com/yashksaini) created the [original Ludo game](https://github.com/yashksaini/Ludo) using HTML, CSS, and JavaScript.
+
+[Natnael Ashenafi](https://github.com/Natnael9) developed **Pocket Ludo**, the Flutter adaptation for phones and browsers, adding bot opponents, saved player profiles, offline play, and nearby multiplayer.
+
+## Build and deploy
+
+The [Flutter project](mobile/) contains the phone and browser apps. Run `mobile/tool/build.sh` from the repository root to rebuild the web bundle and Android APK. Verify the static release with `node server/verify.cjs` using Node.js 22 or newer.
+
+To deploy on Vercel, import the repository root with the **Other** preset. [vercel.json](vercel.json) verifies the bundle and serves `public/` over HTTPS. The static version requires no backend, database, or credentials.

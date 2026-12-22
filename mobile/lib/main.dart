@@ -211,6 +211,13 @@ class _HomeState extends State<Home> {
                     option('Host game', Icons.wifi_tethering, 'host'),
                   option('Join game', Icons.group_outlined, 'join'),
                 ],
+                gap,
+                const Text(
+                  'Pocket Ludo by Natnael Ashenafi\n'
+                  'Original game by Yash Kumar Saini',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: ink, fontSize: 13, height: 1.5),
+                ),
               ],
             ),
           ),

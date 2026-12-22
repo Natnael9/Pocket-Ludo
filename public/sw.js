@@ -1,5 +1,5 @@
 const prefix = 'pocket-ludo-'
-const version = prefix + 'da1b5be47a53657e'
+const version = prefix + '3a65856995a03a72'
 const files = ["/index.html","/flutter_bootstrap.js","/main.dart.js","/manifest.webmanifest","/icon-180.png","/icon-192.png","/icon-512.png","/canvaskit/canvaskit.js","/canvaskit/canvaskit.wasm","/assets/AssetManifest.bin","/assets/AssetManifest.bin.json","/assets/FontManifest.json","/assets/NOTICES","/assets/fonts/MaterialIcons-Regular.otf","/assets/fonts/Roboto-Bold.ttf","/assets/fonts/Roboto-Regular.ttf","/assets/fonts/Roboto_LICENSE.txt","/assets/shaders/ink_sparkle.frag","/assets/shaders/stretch_effect.frag"]
 
 self.addEventListener('install', event => {
