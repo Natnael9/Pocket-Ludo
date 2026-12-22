@@ -1,6 +1,6 @@
 const prefix = 'pocket-ludo-'
-const version = prefix + '3a65856995a03a72'
-const files = ["/index.html","/flutter_bootstrap.js","/main.dart.js","/manifest.webmanifest","/icon-180.png","/icon-192.png","/icon-512.png","/canvaskit/canvaskit.js","/canvaskit/canvaskit.wasm","/assets/AssetManifest.bin","/assets/AssetManifest.bin.json","/assets/FontManifest.json","/assets/NOTICES","/assets/fonts/MaterialIcons-Regular.otf","/assets/fonts/Roboto-Bold.ttf","/assets/fonts/Roboto-Regular.ttf","/assets/fonts/Roboto_LICENSE.txt","/assets/shaders/ink_sparkle.frag","/assets/shaders/stretch_effect.frag"]
+const version = prefix + '05ee627eab99eb68'
+const files = ["/index.html","/flutter_bootstrap.js","/main.dart.js","/manifest.webmanifest","/icon-180.png","/icon-192.png","/icon-512.png","/pair.js","/qr.js","/qr-licenses.txt","/canvaskit/canvaskit.js","/canvaskit/canvaskit.wasm","/assets/AssetManifest.bin","/assets/AssetManifest.bin.json","/assets/FontManifest.json","/assets/NOTICES","/assets/fonts/MaterialIcons-Regular.otf","/assets/fonts/Roboto-Bold.ttf","/assets/fonts/Roboto-Regular.ttf","/assets/fonts/Roboto_LICENSE.txt","/assets/shaders/ink_sparkle.frag","/assets/shaders/stretch_effect.frag"]
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(version).then(cache =>

@@ -1,5 +1,4 @@
-// Only the static distribution installs an offline worker. Hotspot clients
-// always load the game version served by their local host.
+// Only the Vercel distribution caches its assets. Native and PC hosts serve their own guest client.
 const fs = require('node:fs')
 const {createHash} = require('node:crypto')
 const root = 'public/'
@@ -15,6 +14,7 @@ if (!read(index).includes(head)) throw Error('Install metadata missing')
 const files = [
   'index.html', 'flutter_bootstrap.js', 'main.dart.js', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png',
+  'pair.js', 'qr.js', 'qr-licenses.txt',
   'canvaskit/canvaskit.js', 'canvaskit/canvaskit.wasm',
   ...fs.readdirSync(root + 'assets', {recursive:true})
     .map(name => 'assets/' + name.replaceAll('\\', '/'))

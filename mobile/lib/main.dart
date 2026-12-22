@@ -5,6 +5,7 @@ import 'package:pocket_ludo/profile.dart';
 import 'board.dart';
 import 'game.dart';
 import 'room.dart';
+import 'hotspot.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -197,7 +198,11 @@ class _HomeState extends State<Home> {
                 option('Local game', Icons.people_alt_outlined, 'local'),
                 const SizedBox(height: 8),
                 const Text('Share one screen with friends and bots.'),
-                if (!kIsWeb || Uri.base.port == port) ...[
+                if (kIsWeb && Uri.base.port != port) ...[
+                  option('Hotspot game', Icons.wifi, 'hotspot'),
+                  const SizedBox(height: 8),
+                  const Text('Play on separate devices over Wi-Fi.'),
+                ] else ...[
                   gap,
                   gap,
                   const Text(
@@ -422,8 +427,11 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final error = room.error;
+    final hotspot = room.hotspot;
+    final hosting = widget.mode == 'host' || hotspot?.host == true;
+    final connected = ready || (hotspot != null && room.labels.isNotEmpty);
     final inSession =
-        error == null && (shown != null ? shown!['winner'] == -1 : ready);
+        error == null && (shown != null ? shown!['winner'] == -1 : connected);
     return PopScope<void>(
       canPop: !inSession,
       onPopInvokedWithResult: (didPop, _) async {
@@ -437,7 +445,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
             content: Text(
               room.offline
                   ? 'Your progress in this game will be lost.'
-                  : widget.mode == 'host' || shown != null
+                  : hosting || shown != null
                   ? 'Leaving will end this session for everyone.'
                   : 'You will leave the waiting room.',
             ),
@@ -488,7 +496,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                       ...localSetup()
                     else if (widget.mode == 'join' && !ready)
                       ...joinLobby()
-                    else if (!ready) ...[
+                    else if (widget.mode == 'hotspot' && !connected)
+                      ...hotspotSetup()
+                    else if (!connected) ...[
                       const CircularProgressIndicator(),
                     ] else ...[
                       title(
@@ -509,14 +519,30 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                           onChanged: room.setLocked,
                         ),
                         if (room.locked) title(room.code),
+                        for (final ip in room.addresses)
+                          if (guestUrl(ip) != null)
+                            SelectableText('Guest address: ${guestUrl(ip)}'),
                         gap,
                       ],
                       roster(),
                       Text('${room.count} of 4 players connected'),
                       gap,
-                      if (widget.mode == 'host')
+                      if (hotspot != null &&
+                          hotspot.host &&
+                          room.count < 4) ...[
+                        if (hotspot.warning != null) Text(hotspot.warning!),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.qr_code),
+                          label: const Text('Invite player'),
+                          onPressed: hotspot.pairing ? null : hotspot.invite,
+                        ),
+                        gap,
+                      ],
+                      if (hosting)
                         FilledButton(
-                          onPressed: room.count >= 2 ? room.start : null,
+                          onPressed: room.count >= 2 && hotspot?.pairing != true
+                              ? room.start
+                              : null,
                           child: const Text('Start game'),
                         )
                       else
@@ -536,6 +562,65 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     onPressed: () => Navigator.pop(context),
     child: const Text('Main menu'),
   );
+
+  List<Widget> hotspotSetup() => [
+    title('Hotspot game'),
+    gap,
+    const Text(
+      'Open Pocket Ludo in a browser on each device. Connect to the same Wi-Fi or hotspot.',
+      textAlign: TextAlign.center,
+    ),
+    gap,
+    FilledButton.icon(
+      icon: const Icon(Icons.wifi),
+      label: const Text('Host game'),
+      onPressed: () => room.browserGame(true),
+    ),
+    gap,
+    FilledButton.icon(
+      icon: const Icon(Icons.qr_code_scanner),
+      label: const Text('Join game'),
+      onPressed: () => room.browserGame(false),
+    ),
+    gap,
+    const Text(
+      'Host selects Invite player. Scan their code, then show your reply code to the host.',
+      textAlign: TextAlign.center,
+    ),
+    if (room.hotspot?.warning != null) Text(room.hotspot!.warning!),
+    gap,
+    ExpansionTile(
+      title: const Text('Join an Android app or PC host'),
+      children: [
+        const Text(
+          'Open the guest address on your trusted network. Choose Join game on the local page.',
+        ),
+        gap,
+        TextField(
+          controller: pin,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            labelText: 'Host IP address',
+            hintText: '192.168.1.10',
+            errorText: warning,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        gap,
+        OutlinedButton(
+          onPressed: () {
+            final url = guestUrl(pin.text);
+            if (url == null) {
+              setState(() => warning = 'Enter a private Wi-Fi IPv4 address.');
+            } else {
+              openAddress(url);
+            }
+          },
+          child: const Text('Open local game'),
+        ),
+      ],
+    ),
+  ];
 
   List<Widget> localSetup() {
     final seats = roles.take(players).toList();

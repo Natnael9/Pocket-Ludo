@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'game.dart';
+import 'hotspot.dart';
 import 'lan.dart';
 export 'lan.dart' show Packet, port, Listing;
 
@@ -35,6 +36,25 @@ class Room extends ChangeNotifier {
 
   List<bool> bots = const [];
   bool get offline => bots.isNotEmpty;
+
+  Hotspot? hotspot;
+  List<String> get addresses => _server?.addresses ?? const [];
+
+  void browserGame(bool host) {
+    hotspot?.close();
+    hotspot = Hotspot(host, name, preferred ?? 0, (msg) {
+      if (msg['disconnected'] == true) {
+        _disconnected();
+      } else {
+        _receive(msg);
+      }
+    }, notifyListeners);
+    if (host) {
+      hotspot!.publish();
+    } else {
+      hotspot!.invite();
+    }
+  }
 
   void single() {
     solo = true;
@@ -226,6 +246,7 @@ class Room extends ChangeNotifier {
   }
 
   void start() {
+    hotspot?.start();
     _server?.start();
     _browser?.sink.add(jsonEncode({'start': true}));
   }
@@ -233,7 +254,9 @@ class Room extends ChangeNotifier {
   void play(int action) {
     if (state == null || error != null) return;
     final version = state!['version'] as int;
-    if (offline) {
+    if (hotspot != null) {
+      hotspot!.play(version, action);
+    } else if (offline) {
       final player = _game!.turn;
       if (!bots[player]) _apply(player, version, action);
     } else if (_server != null) {
@@ -270,6 +293,7 @@ class Room extends ChangeNotifier {
     closed = true;
     stopScan();
     _timer?.cancel();
+    hotspot?.close();
     _server?.close();
     _client?.close();
     _browser?.sink.close();

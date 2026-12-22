@@ -6,7 +6,20 @@ Play Ludo with **2–4 people on separate devices** over the same Wi-Fi network 
 
 Open the APK on each Android phone to install Pocket Ludo. This test build uses the Android debug signing key.
 
-## Play nearby
+## Play nearby in a browser
+
+Open [Pocket Ludo on Vercel](https://pocket-ludo.vercel.app/) on each device while online. Let it finish loading and caching, then connect everyone to the same Wi-Fi or phone hotspot. Choose **Hotspot game** on each device.
+
+1. One player taps **Host game** → **Invite player**.
+2. A friend taps **Join game** → **Scan invite** and scans the host’s QR code.
+3. The host taps **Scan reply** and scans the code on the friend’s screen.
+4. Repeat with a fresh invite for each additional player. Once 2–4 players appear, the host taps **Start game**.
+
+Use the scanner inside Pocket Ludo. If a camera is unavailable, open **Use text codes instead** on each device and exchange the invite and reply by copy and paste. Share codes only with the intended player. Both browsers must support WebRTC. Moves travel directly between devices without an online room server.
+
+Keep every game tab open and in the foreground. If pairing fails, try a new invite or another Wi-Fi network that allows devices to communicate.
+
+## Play nearby with the Android app or PC launcher
 
 ### 1. Connect your devices
 
@@ -23,7 +36,9 @@ Choose your name and color, then select **Host game**. Leave **Require room code
 
 ### 3. Join from another device
 
-Open the native app or PC launcher and select **Join game**. If a PC is hosting, guests can also open the **Guest address** printed in the host’s terminal in their browser and select **Join game**.
+Open the native app or PC launcher and select **Join game**.
+
+**Joining from a browser?** On Vercel, select **Hotspot game** → **Join an Android app or PC host**. Enter the guest address from the Android lobby or PC terminal. Tap **Open local game**, then **Join game** on the host’s page. This opens the local host over HTTP on port 41862. Only use it on a trusted network.
 
 1. Select the host’s game from the nearby list.
 2. Pick an available color and enter the room code if prompted.
@@ -40,13 +55,13 @@ Once 2–4 players appear in the lobby, the host selects **Start game**. Tap the
 - Check that everyone is on the same network and that the host has opened the lobby.
 - Allow local network access on each device. If you switched networks, reopen the lobby.
 - If the hotspot blocks connections between devices, try another phone as host or switch to Wi-Fi.
-- If you opened the Vercel site, switch to the native app, PC launcher, or the PC host’s guest address for nearby play.
+- Use QR pairing when everyone is in the browser. For an Android app or PC launcher host, use the guest address instead.
 
 See the [network and device notes](mobile/README.md#host-on-a-pc-or-phone) for discovery limitations and port details.
 
 ## Playing on one screen
 
-[Play Pocket Ludo on Vercel](https://pocket-ludo.vercel.app/) for **Single player** against a bot or **Local game** with 2–4 people and bots sharing one device. The Vercel version supports these two modes only.
+[Play Pocket Ludo on Vercel](https://pocket-ludo.vercel.app/) for **Single player** against a bot or **Local game** with 2–4 people and bots sharing one device.
 
 To play offline on an iPhone, open the link in Safari, tap **Share** → **Add to Home Screen**, enable **Open as Web App** if offered, and tap **Add**. Launch it once while connected and let it finish loading before going offline. If iOS clears website data, reopen it while connected. See [Apple’s iPhone instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
 
