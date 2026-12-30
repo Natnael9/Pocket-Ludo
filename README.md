@@ -2,18 +2,18 @@
 
 Play Ludo with **2–4 people on separate devices** over the same Wi-Fi network or phone hotspot. One phone or PC hosts the game. No internet connection is needed during play.
 
-**[Download Pocket Ludo v1.2.0 for Android (APK)](downloads/Pocket-Ludo.apk?raw=true)**
+**[Download Pocket Ludo v1.3.0 for Android (APK)](downloads/Pocket-Ludo.apk?raw=true)**
 
 Only the host needs the Android app or PC launcher. This APK uses the Android debug signing key.
 
 ## Join with one scan, fully offline
 
 1. Turn on a phone hotspot or use a shared Wi-Fi network. Connect every player to it. If the phone says there’s no internet, stay connected.
-2. On Android, open Pocket Ludo and tap **Host game**. On a PC, use the [local launcher](mobile/README.md#host-on-a-pc-or-phone) and select **Host game**.
+2. On Android, open Pocket Ludo and tap **Host game**. On a PC, click **Host game** on the desktop website. Start the [PC launcher](mobile/README.md#host-on-a-pc-or-phone), click **Open PC launcher**, then choose **Host game** in the local window.
 3. Each guest scans the lobby QR code **once**. In the Android app, tap **Scan to join**. Guests without the app can use their phone camera and open the local link. The host assigns each guest a free color.
 4. When 2–4 players are in the lobby, the host taps **Start game**.
 
-No internet, account, app installation for guests, or second scan is needed. Share the QR code only with your players. It includes the room code when the room is locked.
+No internet, account, app installation for guests, or second scan is needed. Rooms are open to everyone on your Wi-Fi or hotspot by default. Turn on **Require room code** to restrict new guests. The QR code includes the room code, so share it only with your players.
 
 ### Playing from an iPhone or browser
 
@@ -29,7 +29,11 @@ Tap **Nearby devices** to join without scanning. The list updates automatically 
 
 Tap the highlighted die on your turn. Roll a six to bring a pawn out and get all four pawns home to win. See the [full rules](mobile/README.md#rules).
 
-**Keep the host app open.** Closing or refreshing a browser tab disconnects that player. If a player leaves during a match, the session ends and cannot be resumed.
+First place stays on screen while the remaining players compete for second and third. The last player takes the remaining place automatically. In solo and nearby games, your yard and die start at the bottom right. Tap **Rotate board** beside the speaker in any game mode to turn your view 90° clockwise. Other devices keep their own view. Each new match starts with the default view.
+
+Each hop makes a wooden tap. Reaching home plays a short chime, and finishing all four pieces plays a victory jingle. Use the speaker button to mute or unmute these sounds.
+
+**Keep the host running.** Android keeps nearby play active while you switch apps. During a match, guests have two minutes to reconnect automatically after a temporary connection loss. Keep the same app or browser tab open. Force-closing the app or reloading the tab loses the session. A guest who has finished can leave without ending the match.
 
 ## Can’t find a nearby game?
 
@@ -48,9 +52,7 @@ To play offline on an iPhone, open the link in Safari, tap **Share** → **Add t
 
 ## Credits
 
-[Yash Kumar Saini](https://github.com/yashksaini) created the [original Ludo game](https://github.com/yashksaini/Ludo) using HTML, CSS, and JavaScript.
-
-[Natnael Ashenafi](https://github.com/Natnael9) developed **Pocket Ludo**, the Flutter adaptation for phones and browsers, adding bot opponents, saved player profiles, offline play, and nearby multiplayer.
+[Natnael Ashenafi](https://github.com/Natnael9) developed **Pocket Ludo** in Flutter for phones and browsers, drawing inspiration from [Yash Kumar Saini’s Ludo project](https://github.com/yashksaini/Ludo) and Mini Militia’s offline multiplayer.
 
 ## Build and deploy
 

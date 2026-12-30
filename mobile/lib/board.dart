@@ -58,6 +58,20 @@ class BoardMotion {
       : steps * 185;
   int get slideMs => captured.isEmpty ? 0 : 650 + captured.first.distance * 28;
   Duration get duration => Duration(milliseconds: hopMs + slideMs);
+  // Each hop lands at 87% of its interval, before the next bounce.
+  int landedAt(double fraction) => rolling
+      ? 0
+      : (fraction * duration.inMilliseconds * steps / hopMs + .13)
+            .floor()
+            .clamp(0, steps);
+
+  String landingSound(int landed, bool placed) {
+    if (landed == steps && start + steps == 56) {
+      return placed ? 'win' : 'home';
+    }
+    return 'move';
+  }
+
   double get slideProgress => slideMs == 0
       ? 0
       : ((progress * duration.inMilliseconds - hopMs) / slideMs).clamp(
@@ -228,7 +242,15 @@ class Board extends CustomPainter {
   final BoardMotion? motion;
   final List<int>? seatColors;
   int colorFor(int seat) => seatColors?[seat] ?? colorOf(seat, pieces.length);
-  Board(this.pieces, this.active, this.die, this.motion, [this.seatColors]);
+  final int turns;
+  Board(
+    this.pieces,
+    this.active,
+    this.die,
+    this.motion, [
+    this.seatColors,
+    this.turns = 0,
+  ]);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -250,7 +272,7 @@ class Board extends CustomPainter {
 
     square(const Offset(7, 7), 15, .6, const Color(0xffd9e0ec));
     for (int c = 0; c < 4; c++) {
-      final color = colors[c];
+      final color = colors[(c - turns) % 4];
       final base = rotate(const Offset(2.5, 2.5), c);
       square(base, 5.9, .48, color);
       square(base, 4.55, .45, Colors.white);
@@ -307,7 +329,7 @@ class Board extends CustomPainter {
           continue;
         }
         final int d = pieces[s][i];
-        (stacks[position(c, i, d)] ??= []).add((s, c, d));
+        (stacks[position((c + turns) % 4, i, d)] ??= []).add((s, c, d));
       }
     }
     // Paint legal stacks last so a neighbouring piece cannot cover the halo.
@@ -336,7 +358,7 @@ class Board extends CustomPainter {
     }
     if (move != null && !move.rolling) {
       final color = colorFor(active);
-      final (ground, height) = move.hop(color);
+      final (ground, height) = move.hop((color + turns) % 4);
       final p = ground - Offset(0, height * (move.start < 0 ? 1.45 : .56));
       final radius = .44 + .09 * height;
       canvas.drawCircle(
@@ -352,7 +374,8 @@ class Board extends CustomPainter {
           final c = colorFor(pawn.seat);
           final (offset, r) = tokenSlot(j, move.captured.length);
           final center =
-              move.slide(c, pawn.index, pawn.distance) + offset * (1 - t);
+              move.slide((c + turns) % 4, pawn.index, pawn.distance) +
+              offset * (1 - t);
           _drawPawn(
             canvas,
             center,
@@ -380,6 +403,7 @@ class PlayBoard extends StatelessWidget {
     this.seatColors,
     this.labels = const [],
     this.mySeat,
+    this.rotation = 0,
     this.wide = false,
     this.motion,
     this.bots = const [],
@@ -388,6 +412,7 @@ class PlayBoard extends StatelessWidget {
   final List<int>? seatColors;
   final List<String> labels;
   final int? mySeat;
+  final int rotation;
   int colorFor(int seat) => seatColors?[seat] ?? colorOf(seat, pieces.length);
   final bool wide;
   final List<bool> bots;
@@ -396,7 +421,12 @@ class PlayBoard extends StatelessWidget {
   final int active, die;
   final ValueChanged<int>? onPlay;
 
-  Widget corner(int color, bool right) {
+  // Only coordinates rotate. Colors, seat IDs and moves stay in server order.
+  int get turns =>
+      (rotation + (mySeat == null ? 0 : 2 - colorFor(mySeat!))) % 4;
+
+  Widget corner(int quadrant, bool right) {
+    final color = (quadrant - turns) % 4;
     final seat = List.generate(
       pieces.length,
       (i) => colorFor(i),
@@ -493,7 +523,7 @@ class PlayBoard extends StatelessWidget {
       onTapUp: (tap) {
         if (onPlay == null || active < 0 || die == 0) return;
         final point = tap.localPosition / (width / 15) - const Offset(.5, .5);
-        final color = colorFor(active);
+        final color = (colorFor(active) + turns) % 4;
         double best = 1.05;
         int? selected;
         for (int i = 0; i < 4; i++) {
@@ -509,7 +539,7 @@ class PlayBoard extends StatelessWidget {
       },
       child: CustomPaint(
         size: Size.square(width),
-        painter: Board(pieces, active, die, motion, seatColors),
+        painter: Board(pieces, active, die, motion, seatColors, turns),
       ),
     );
     if (wide) {

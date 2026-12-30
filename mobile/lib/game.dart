@@ -1,5 +1,6 @@
 import 'dart:math';
 
+const ordinals = ['1st', '2nd', '3rd', '4th'];
 const names = ['Red', 'Green', 'Yellow', 'Blue'];
 int colorOf(int seat, int count) => count == 2 ? seat * 2 : seat;
 int cell(int color, int distance) => (13 * color + distance) % 52;
@@ -36,14 +37,17 @@ class Game {
     g.turn = state['turn'];
     g.roll = state['roll'];
     g.last = state['last'];
-    g.winner = state['winner'];
+    g.places.addAll(List<int>.from(state['places'] ?? []));
     g.version = state['version'];
     g.event = state['event'];
     return g;
   }
   final faces = List<int>.filled(4, 0);
   final List<List<int>> pieces;
-  int turn = 0, roll = 0, last = 0, winner = -1, version = 0;
+  int turn = 0, roll = 0, last = 0, version = 0;
+  final places = <int>[];
+  int get winner => places.firstOrNull ?? -1;
+  bool get finished => places.length == pieces.length;
   String event = 'Roll to begin';
   int color(int s) => seatColors[s];
   String get player => names[color(turn)];
@@ -61,7 +65,7 @@ class Game {
   }
 
   bool act(int seat, int revision, int action) {
-    if (winner >= 0 || turn != seat || version != revision) return false;
+    if (finished || turn != seat || version != revision) return false;
     var bonus = false;
     if (roll == 0) {
       if (action != -1) return false;
@@ -83,12 +87,25 @@ class Game {
           ? '$player reached home!'
           : '$player moved · $roll';
       if (row.every((p) => p == 56)) {
-        winner = turn;
+        places.add(turn);
+        event = '$player takes ${ordinals[places.length - 1]} place!';
+        if (places.length == pieces.length - 1) {
+          places.add(
+            List.generate(
+              pieces.length,
+              (i) => i,
+            ).firstWhere((s) => !places.contains(s)),
+          );
+        }
       } else if (d == 56) {
         event = '$player reached home! Roll again.';
       }
     }
-    if (!bonus && roll != 6 && winner < 0) turn = (turn + 1) % pieces.length;
+    if (!finished && (places.contains(turn) || (!bonus && roll != 6))) {
+      do {
+        turn = (turn + 1) % pieces.length;
+      } while (places.contains(turn));
+    }
     roll = 0;
     version++;
     return true;
@@ -141,6 +158,8 @@ class Game {
     'forced': forcedMove,
     'faces': List<int>.of(faces),
     'winner': winner,
+    'places': List<int>.of(places),
+    'finished': finished,
     'version': version,
     'event': event,
   };

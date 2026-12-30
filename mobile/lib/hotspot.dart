@@ -2,7 +2,7 @@ import 'lan.dart' show port;
 
 export 'peer_stub.dart'
     if (dart.library.js_interop) 'peer_web.dart'
-    show initialInvite, scanInvite;
+    show initialInvite, scanInvite, openPcLauncher;
 
 // Only navigate to an explicit, local IPv4 host on the game port.
 String? guestUrl(String input) {

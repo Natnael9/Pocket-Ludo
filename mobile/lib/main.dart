@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:pocket_ludo/profile.dart';
 import 'board.dart';
+import 'profile_native.dart'
+    if (dart.library.js_interop) 'profile_web.dart'
+    as device;
 import 'game.dart';
 import 'room.dart';
 import 'hotspot.dart';
@@ -13,11 +16,22 @@ import 'hotspot.dart';
 bool get androidDiscovery =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+bool get desktopBrowser =>
+    kIsWeb &&
+    switch (defaultTargetPlatform) {
+      TargetPlatform.linux ||
+      TargetPlatform.macOS ||
+      TargetPlatform.windows => true,
+      _ => false,
+    };
+
+bool muted = false;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Profile? prefs;
   try {
     prefs = await Profile.load();
+    muted = await device.read('mute') == 'yes';
   } catch (_) {
     /* Storage can be disabled by the browser. */
   }
@@ -142,6 +156,47 @@ class _HomeState extends State<Home> {
     if (ok) widget.prefs?.saveName(clean);
   }
 
+  Future<void> showPcLauncher() => showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Host on this PC'),
+      content: const SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'The PC launcher connects players on your Wi-Fi or hotspot. If it’s already running, open it below.',
+            ),
+            gap,
+            Text(
+              'To start it, run this command from the Pocket Ludo project folder with Dart installed.',
+            ),
+            gap,
+            SelectableText(
+              'dart mobile/tool/serve.dart',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            gap,
+            Text(
+              'Keep the terminal open. In the launcher, select Host game to show your QR code.',
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => openPcLauncher(port),
+          child: const Text('Open PC launcher'),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     Widget option(String label, IconData icon, String mode) => Padding(
@@ -149,6 +204,8 @@ class _HomeState extends State<Home> {
       child: FilledButton.icon(
         onPressed: invalid != null
             ? null
+            : mode == 'launcher'
+            ? showPcLauncher
             : () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -226,7 +283,13 @@ class _HomeState extends State<Home> {
                 const SizedBox(height: 8),
                 const Text('Share one screen with friends and bots.'),
                 if (kIsWeb && Uri.base.port != port) ...[
-                  option('Hotspot game', Icons.wifi, 'hotspot'),
+                  if (desktopBrowser)
+                    option('Host game', Icons.wifi_tethering, 'launcher'),
+                  option(
+                    desktopBrowser ? 'Join game' : 'Hotspot game',
+                    Icons.wifi,
+                    'hotspot',
+                  ),
                   const SizedBox(height: 8),
                   const Text('Play on separate devices over Wi-Fi.'),
                 ] else ...[
@@ -240,7 +303,9 @@ class _HomeState extends State<Home> {
                     ),
                   ),
                   if (!kIsWeb || pcHost)
-                    option('Host game', Icons.wifi_tethering, 'host'),
+                    option('Host game', Icons.wifi_tethering, 'host')
+                  else if (desktopBrowser)
+                    option('Host game', Icons.wifi_tethering, 'launcher'),
                   if (androidDiscovery) ...[
                     option('Nearby devices', Icons.devices, 'join'),
                     option('Scan to join', Icons.qr_code_scanner, 'scan'),
@@ -249,8 +314,9 @@ class _HomeState extends State<Home> {
                 ],
                 gap,
                 const Text(
-                  'Pocket Ludo by Natnael Ashenafi\n'
-                  'Original game by Yash Kumar Saini',
+                  'Developed by Natnael Ashenafi\n'
+                  'Inspired by Yash Kumar Saini’s Ludo project\n'
+                  'and Mini Militia’s offline multiplayer.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: ink, fontSize: 13, height: 1.5),
                 ),
@@ -279,13 +345,42 @@ class MatchPage extends StatefulWidget {
 
 class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   int players = 2;
+  int boardRotation = 0;
   final roles = [false, false, true, true];
   final pending = <Packet>[];
   Packet? shown;
   late final AnimationController animation;
 
+  bool keepingAlive = false;
+  void keepAlive(bool value) {
+    if (!androidDiscovery || value == keepingAlive) return;
+    keepingAlive = value;
+    device.background(value);
+  }
+
+  BoardMotion? movement;
+  int sounded = 0;
+
+  void playLanding() {
+    final move = movement;
+    if (move == null || pending.isEmpty) return;
+    final landed = move.landedAt(animation.value);
+    if (landed <= sounded) return;
+    sounded = landed;
+    if (muted ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final placed = (pending.first['places'] as List? ?? []).contains(
+      shown!['turn'],
+    );
+    device.sound(move.landingSound(landed, placed));
+  }
+
   void animateNext() {
-    animation.duration = BoardMotion.between(shown!, pending.first, 0).duration;
+    sounded = 0;
+    movement = BoardMotion.between(shown!, pending.first, 0);
+    animation.duration = movement!.duration;
     animation.forward(from: 0);
   }
 
@@ -298,9 +393,11 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     animation = AnimationController(vsync: this)
+      ..addListener(playLanding)
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) {
           setState(() {
+            movement = null;
             shown = pending.removeAt(0);
           });
           if (pending.isNotEmpty) animateNext();
@@ -333,9 +430,20 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       warning = 'That game is no longer available.';
     }
     final next = room.state;
+    keepAlive(
+      !room.offline &&
+          room.error == null &&
+          room.labels.isNotEmpty &&
+          next?['finished'] != true,
+    );
     if (next != null) {
       final previous = pending.isEmpty ? shown : pending.last;
       if (previous == null) {
+        shown = next;
+      } else if (next['version'] > previous['version'] + 1 ||
+          pending.length > 5) {
+        animation.stop();
+        pending.clear();
         shown = next;
       } else if (next['version'] > previous['version']) {
         pending.add(next);
@@ -428,6 +536,8 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    keepAlive(false);
+    device.sound('');
     animation.dispose();
     room.dispose();
 
@@ -571,7 +681,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     final error = room.error;
     final hosting = widget.mode == 'host';
     final inSession =
-        error == null && (shown != null ? shown!['winner'] == -1 : ready);
+        error == null && (shown != null ? shown!['finished'] != true : ready);
     return PopScope<void>(
       canPop: !inSession,
       onPopInvokedWithResult: (didPop, _) async {
@@ -585,6 +695,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
             content: Text(
               room.offline
                   ? 'Your progress in this game will be lost.'
+                  : !hosting &&
+                        (shown?['places'] as List? ?? []).contains(room.seat)
+                  ? 'Your place is saved. The other players can continue.'
                   : hosting || shown != null
                   ? 'Leaving will end this session for everyone.'
                   : 'You will leave the waiting room.',
@@ -605,6 +718,24 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       },
       child: Scaffold(
         appBar: AppBar(
+          actions: [
+            if (shown != null && error == null)
+              IconButton(
+                tooltip: 'Rotate board',
+                icon: const Icon(Icons.rotate_right),
+                onPressed: () =>
+                    setState(() => boardRotation = (boardRotation + 1) % 4),
+              ),
+            IconButton(
+              tooltip: muted ? 'Unmute sound' : 'Mute sound',
+              icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+              onPressed: () {
+                setState(() => muted = !muted);
+                if (muted) device.sound('');
+                device.write('mute', muted ? 'yes' : 'no').catchError((_) {});
+              },
+            ),
+          ],
           backgroundColor: Colors.transparent,
           title: Text(
             room.solo
@@ -653,7 +784,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                           subtitle: Text(
                             room.locked
                                 ? 'Scanning the QR code includes the room code.'
-                                : 'Anyone nearby can join.',
+                                : 'Anyone on this Wi-Fi or hotspot can join.',
                           ),
                           value: room.locked,
                           onChanged: room.setLocked,
@@ -786,7 +917,9 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
   }
 
   List<Widget> game(Packet g) {
-    final int turn = g['turn'], die = g['roll'], winner = g['winner'];
+    final int turn = g['turn'], die = g['roll'];
+    final places = List<int>.from(g['places'] ?? []);
+    final done = g['finished'] ?? (g['winner'] >= 0);
     final pieces = g['pieces'] as List;
     final local = widget.mode == 'local';
     final mine = local ? !room.bots[turn] : turn == room.seat;
@@ -816,10 +949,47 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
     final width = wide
         ? min(1040.0, min(screen.width - 350, max(350.0, screen.height - 98)))
         : min(720.0, min(screen.width - 24, max(270.0, screen.height - 286)));
+    String label(int seat) {
+      final color = names[palette[seat]];
+      return local
+          ? '$color${room.bots[seat] ? " bot" : ""}'
+          : '${room.labels[seat]} ($color)';
+    }
+
     final status = <Widget>[
+      if (room.reconnecting)
+        const Text('Reconnecting…')
+      else if (room.away.isNotEmpty)
+        Text('Waiting for ${room.away.join(", ")} to reconnect'),
+      if (places.isNotEmpty)
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            for (int i = 0; i < places.length; i++)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    i == 0 ? Icons.emoji_events : Icons.circle,
+                    size: i == 0 ? 20 : 12,
+                    color: colors[palette[places[i]]],
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      '${ordinals[i]} · ${label(places[i])}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       title(
-        winner >= 0
-            ? '$current wins!'
+        done
+            ? 'Final standings'
             : local
             ? "${names[c]}${mine ? '' : ' bot'}’s turn"
             : mine
@@ -838,13 +1008,16 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
         labels: room.labels,
         seatColors: palette,
         mySeat: local ? null : room.seat,
+        rotation: boardRotation,
         width: width,
         wide: wide,
         pieces: pieces,
         faces: (rolling ? next : g)['faces'] ?? const [0, 0, 0, 0],
-        active: winner < 0 ? turn : -1,
+        active: !done ? turn : -1,
         die: moving ? 0 : die,
-        onPlay: !moving && !automatic && mine && winner < 0 ? room.play : null,
+        onPlay: !moving && !automatic && mine && !done && !room.reconnecting
+            ? room.play
+            : null,
       ),
     );
     if (wide) {
@@ -859,11 +1032,8 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
                 width: 146,
                 child: Column(
                   children: [
-                    status.first,
-                    gap,
-                    if (!local) cue,
-                    Text(g['event'], textAlign: TextAlign.center),
-                    if (winner >= 0) ...[gap, menu()],
+                    ...status,
+                    if (done) ...[gap, menu()],
                   ],
                 ),
               ),
@@ -876,7 +1046,7 @@ class _MatchState extends State<MatchPage> with SingleTickerProviderStateMixin {
       ...status,
       gap,
       board,
-      if (winner >= 0) ...[gap, menu()],
+      if (done) ...[gap, menu()],
     ];
   }
 }

@@ -120,13 +120,15 @@ class LanServer {
   HttpServer? _http;
   RawDatagramSocket? _socket;
   WebSocket? _owner;
+  final _tickets = <WebSocket, String>{};
+  final _away = <WebSocket, Timer>{};
   final _peers = <WebSocket>[];
   final _scans = <WebSocket>{};
   final _discovery = Discovery();
   final addresses = <String>[];
   Timer? _beacon, _forced;
   Game? _game;
-  bool _closed = false, locked = true;
+  bool _closed = false, locked = false;
   String? _error;
   String code = '';
   bool get _hosting => !_closed && (!desktop || _owner != null);
@@ -171,7 +173,7 @@ class LanServer {
 
   void _begin() {
     code = (100000 + Random.secure().nextInt(900000)).toString();
-    locked = true;
+    locked = false;
     _beacon = Timer.periodic(const Duration(seconds: 1), (_) => _advertise());
     _publish();
   }
@@ -227,6 +229,7 @@ class LanServer {
         'js' => 'text/javascript; charset=utf-8',
         'json' => 'application/json',
         'wasm' => 'application/wasm',
+        'wav' => 'audio/wav',
         'ttf' => 'font/ttf',
         'otf' => 'font/otf',
         _ => 'application/octet-stream',
@@ -269,6 +272,17 @@ class LanServer {
     final requested = int.tryParse(request.uri.queryParameters['color'] ?? '');
     final selectedName = playerName(request.uri.queryParameters['name']);
     final valid = requested == null || (requested >= 0 && requested < 4);
+    // A private per-seat ticket restores a guest without reopening the lobby.
+    final ticket = request.uri.queryParameters['resume'];
+    final previous =
+        path == '/resume' &&
+            (origins == null || same || pcOrigin) &&
+            _game != null &&
+            _error == null
+        ? _peers
+              .where((peer) => _tickets[peer] == ticket && ticket != null)
+              .firstOrNull
+        : null;
     final guest =
         valid &&
         (requested == null || !_colors.contains(requested)) &&
@@ -277,7 +291,7 @@ class LanServer {
         (origins == null || same || pcOrigin);
     if (!valid ||
         !WebSocketTransformer.isUpgradeRequest(request) ||
-        !(host || scan || guest)) {
+        !(host || scan || guest || previous != null)) {
       request.response.statusCode = 403;
       await request.response.close();
       return;
@@ -290,11 +304,12 @@ class LanServer {
     }
     if (_closed ||
         (host && _owner != null) ||
+        (previous != null && (!_peers.contains(previous) || _error != null)) ||
         (guest && (!_open || path != '/play/${locked ? code : "open"}'))) {
       await ws.close(1008, 'Room unavailable');
       return;
     }
-    ws.pingInterval = const Duration(seconds: 8);
+    ws.pingInterval = const Duration(seconds: 30);
     if (scan) {
       _scans.add(ws);
       if (loopback) _localScans.add(ws);
@@ -312,6 +327,12 @@ class LanServer {
       ownerColor = requested ?? 0;
       _owner = ws;
       await _interfaces();
+    } else if (previous != null) {
+      _away.remove(previous)?.cancel();
+      _peers[_peers.indexOf(previous)] = ws;
+      _players[ws] = _players.remove(previous)!;
+      _tickets[ws] = _tickets.remove(previous)!;
+      previous.close();
     } else {
       final free = [
         for (int c in [2, 1, 3, 0])
@@ -323,6 +344,10 @@ class LanServer {
       }
       _players[ws] = (name: selectedName, color: requested ?? free.first);
       _peers.add(ws);
+      final random = Random.secure();
+      _tickets[ws] = base64Url.encode(
+        List.generate(24, (_) => random.nextInt(256)),
+      );
     }
     ws.listen(
       (raw) {
@@ -359,11 +384,25 @@ class LanServer {
       _end();
       return;
     }
-    _players.remove(ws);
-    if (!_peers.remove(ws) || _closed) return;
-    if (_game != null) {
-      if (_game!.winner >= 0) return;
-      _error = 'A player disconnected. Return to the menu to start again.';
+    if (_closed || !_peers.contains(ws) || _away.containsKey(ws)) return;
+    final game = _game;
+    if (game == null) {
+      _players.remove(ws);
+      _tickets.remove(ws);
+      _peers.remove(ws);
+    } else {
+      // Never shift seats during a match, even if a finisher leaves.
+      final seat = _peers.indexOf(ws) + 1;
+      if (game.finished || game.places.contains(seat)) return;
+      if (ws.closeCode == 4000) {
+        _error = 'A player left the match.';
+      } else {
+        _away[ws] = Timer(const Duration(minutes: 2), () {
+          if (game.finished || game.places.contains(seat)) return;
+          _error = 'A player could not reconnect.';
+          _publish();
+        });
+      }
     }
     _publish();
   }
@@ -396,6 +435,11 @@ class LanServer {
       'count': count,
       'game': _game?.snapshot(),
       'error': _error,
+      'away': [
+        for (final peer in _away.keys)
+          if (!_game!.places.contains(_peers.indexOf(peer) + 1))
+            _players[peer]!.name,
+      ],
       'locked': locked,
     };
     final owner = <String, dynamic>{
@@ -407,7 +451,12 @@ class LanServer {
     onState?.call(owner);
     _owner?.add(jsonEncode(owner));
     for (int i = 0; i < _peers.length; i++) {
-      _peers[i].add(jsonEncode({...state, 'seat': i + 1}));
+      final peer = _peers[i];
+      if (peer.readyState == WebSocket.open) {
+        peer.add(
+          jsonEncode({...state, 'seat': i + 1, 'ticket': _tickets[peer]}),
+        );
+      }
     }
     _broadcastRooms();
     _advertise();
@@ -429,8 +478,23 @@ class LanServer {
     _owner?.close();
     _owner = null;
     for (final ws in _peers) {
+      // Distinguish host shutdown from a temporary interruption on the LAN.
+      if (_game?.finished == false && ws.readyState == WebSocket.open) {
+        ws.add(
+          jsonEncode({
+            'seat': _peers.indexOf(ws) + 1,
+            'count': count,
+            'error': 'The host ended the game.',
+          }),
+        );
+      }
       ws.close();
     }
+    for (final timer in _away.values) {
+      timer.cancel();
+    }
+    _away.clear();
+    _tickets.clear();
     _peers.clear();
     _players.clear();
     _game = null;

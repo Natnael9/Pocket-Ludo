@@ -7,6 +7,159 @@ import 'package:pocket_ludo/board.dart';
 import 'package:pocket_ludo/game.dart';
 
 void main() {
+  testWidgets('Rotate cycles through four views without changing the game', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const PocketLudo());
+    await tester.tap(find.text('Single player'));
+    await tester.pumpAndSettle();
+    PlayBoard board() => tester.widget<PlayBoard>(find.byType(PlayBoard));
+    final before = board().pieces;
+    final center = tester.getCenter(find.byKey(const ValueKey('track')));
+    for (final corner in [2, 3, 0, 1, 2]) {
+      final die = tester.getCenter(find.byKey(const ValueKey('die-0')));
+      expect(die.dx > center.dx, corner == 1 || corner == 2);
+      expect(die.dy > center.dy, corner >= 2);
+      expect(board().pieces, same(before));
+      expect(board().turns, corner);
+      await tester.tap(find.byTooltip('Rotate board'));
+      await tester.pumpAndSettle();
+    }
+    expect(board().rotation, 1);
+    expect(find.text('Roll to begin'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Manual rotation keeps yard and track hit testing aligned', (
+    tester,
+  ) async {
+    final g = Game(2, colors: [1, 3])..pieces[1][0] = 9;
+    final choices = <int>[];
+    for (int i = 0; i < 4; i++) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: PlayBoard(
+                width: 300,
+                mySeat: 1,
+                rotation: i,
+                seatColors: g.seatColors,
+                pieces: g.pieces,
+                faces: g.faces,
+                active: 1,
+                die: 6,
+                onPlay: choices.add,
+              ),
+            ),
+          ),
+        ),
+      );
+      final rect = tester.getRect(find.byKey(const ValueKey('track')));
+      for (final piece in [3, 0]) {
+        final grid = rotate(position(2, piece, g.pieces[1][piece]), i);
+        await tester.tapAt(rect.topLeft + (grid + const Offset(.5, .5)) * 20);
+      }
+    }
+    expect(choices, [3, 0, 3, 0, 3, 0, 3, 0]);
+  });
+
+  test('Each hop taps on landing and only the last can chime', () {
+    const roll = BoardMotion(-1, 0, 0, 0);
+    expect(roll.landedAt(1), 0);
+    const move = BoardMotion(1, 53, 3, 0);
+    expect(move.landedAt(.25), 0);
+    expect(move.landedAt(.30), 1);
+    expect(move.landedAt(.65), 2);
+    expect(move.landedAt(1), 3);
+    expect(move.landingSound(2, true), 'move');
+    expect(move.landingSound(3, false), 'home');
+    expect(move.landingSound(3, true), 'win');
+    const capture = BoardMotion(2, 4, 2, 0, [
+      (seat: 1, index: 1, distance: 29),
+    ]);
+    expect(
+      capture.landedAt(capture.hopMs / capture.duration.inMilliseconds),
+      2,
+    );
+    expect(capture.landedAt(1), 2);
+    expect(capture.landingSound(2, false), 'move');
+  });
+
+  testWidgets(
+    'Each player has their own yard and working die at bottom right',
+    (tester) async {
+      const palette = [3, 0, 2, 1];
+      for (final wide in [false, true]) {
+        for (var seat = 0; seat < 4; seat++) {
+          final game = Game(4, colors: palette);
+          final actions = <int>[];
+          Future<void> draw(int die) => tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: PlayBoard(
+                    width: 300,
+                    wide: wide,
+                    mySeat: seat,
+                    seatColors: palette,
+                    pieces: game.pieces,
+                    faces: game.faces,
+                    active: seat,
+                    die: die,
+                    onPlay: actions.add,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await draw(0);
+          final board = tester.getRect(find.byKey(const ValueKey('track')));
+          final die = find.byKey(ValueKey('die-${palette[seat]}'));
+          expect(tester.getCenter(die).dx, greaterThan(board.center.dx));
+          expect(tester.getCenter(die).dy, greaterThan(board.center.dy));
+          await tester.tap(die);
+          await draw(6);
+          Future<void> tap(Offset point) =>
+              tester.tapAt(board.topLeft + (point + const Offset(.5, .5)) * 20);
+          await tap(position(2, 3, -1));
+          game.pieces[seat][1] = 19;
+          await draw(2);
+          await tap(position(2, 1, 19));
+          game.pieces[seat][2] = 53;
+          await draw(2);
+          await tap(position(2, 2, 53));
+          expect(actions, [-1, 3, 1, 2]);
+        }
+      }
+    },
+  );
+
+  testWidgets('Sound toggle mutes immediately and saves the choice', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('pocket_ludo/profile');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      muted = false;
+    });
+    await tester.pumpWidget(const PocketLudo());
+    await tester.tap(find.text('Single player'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mute sound'));
+    await tester.pump();
+    expect(calls.any((c) => c.method == 'sound' && c.arguments == ''), isTrue);
+    expect(calls.last.arguments, {'key': 'mute', 'value': 'yes'});
+    await tester.tap(find.byTooltip('Unmute sound'));
+    await tester.pump();
+    expect(calls.last.arguments, {'key': 'mute', 'value': 'no'});
+  });
   testWidgets(
     'Android opens and refreshes Nearby devices without a camera',
     (tester) async {

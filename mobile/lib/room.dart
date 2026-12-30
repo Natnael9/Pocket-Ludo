@@ -29,9 +29,14 @@ class Room extends ChangeNotifier {
   Packet? state;
   Map<String, Listing> nearby = {};
   int seat = 0, count = 1;
-  bool solo = false, closed = false, locked = true;
+  bool solo = false, closed = false, locked = false;
   String? error;
   String code = '';
+  String? _address, _ticket;
+  Timer? _retry;
+  DateTime? _deadline;
+  bool get reconnecting => _deadline != null;
+  List<String> away = [];
 
   List<bool> bots = const [];
   bool get offline => bots.isNotEmpty;
@@ -135,11 +140,15 @@ class Room extends ChangeNotifier {
     if (pcHost && msg['addresses'] is List) {
       _pcAddresses = (msg['addresses'] as List).whereType<String>().toList();
     }
+    _retry?.cancel();
+    _deadline = null;
+    _ticket = msg['ticket'];
+    away = List<String>.from(msg['away'] ?? []);
     seat = msg['seat'];
     count = msg['count'];
     state = msg['game'];
     error = msg['error'];
-    locked = msg['locked'] ?? true;
+    locked = msg['locked'] ?? false;
     if (msg['code'] is String) code = msg['code'];
     labels = (msg['names'] as List? ?? []).map(playerName).toList();
     seatColors = List<int>.from(msg['colors'] ?? []);
@@ -147,7 +156,22 @@ class Room extends ChangeNotifier {
   }
 
   void _disconnected() {
-    if (closed || (state?['winner'] ?? -1) >= 0) return;
+    if (closed || state?['finished'] == true || error != null) return;
+    if (state != null && _ticket != null && _address != null) {
+      _deadline ??= DateTime.now().add(const Duration(minutes: 2));
+      if (DateTime.now().isBefore(_deadline!)) {
+        _retry?.cancel();
+        _retry = Timer(const Duration(seconds: 2), () async {
+          try {
+            await _connect(_address!, '/resume');
+          } catch (_) {
+            _disconnected();
+          }
+        });
+        notifyListeners();
+        return;
+      }
+    }
     error = 'Room full, closed or disconnected.';
     notifyListeners();
   }
@@ -157,11 +181,13 @@ class Room extends ChangeNotifier {
       (raw) => _receive(decode(raw)),
       onDone: _disconnected,
       onError: (_) => _disconnected(),
+      cancelOnError: true,
     );
   }
 
   Map<String, String> get _identity => {
     'name': name,
+    'resume': ?_ticket,
     if (preferred != null) 'color': '$preferred',
   };
 
@@ -195,6 +221,12 @@ class Room extends ChangeNotifier {
       throw const FormatException();
     }
     final path = '/play/${pin.isEmpty ? "open" : pin}';
+    _address = address;
+    await _connect(address, path);
+    stopScan();
+  }
+
+  Future<void> _connect(String address, String path) async {
     if (kIsWeb) {
       await _web(pcHost ? address : Uri.base.host, path);
     } else {
@@ -219,13 +251,12 @@ class Room extends ChangeNotifier {
           return;
         }
         _client = ws;
-        ws.pingInterval = const Duration(seconds: 8);
+        ws.pingInterval = const Duration(seconds: 30);
         _listen(ws);
       } finally {
         http.close();
       }
     }
-    stopScan();
   }
 
   void setLocked(bool value) {
@@ -239,7 +270,7 @@ class Room extends ChangeNotifier {
   }
 
   void play(int action) {
-    if (state == null || error != null) return;
+    if (state == null || error != null || reconnecting) return;
     final version = state!['version'] as int;
     if (offline) {
       final player = _game!.turn;
@@ -262,7 +293,7 @@ class Room extends ChangeNotifier {
     state = game.snapshot();
     notifyListeners();
     _timer?.cancel();
-    if (game.winner >= 0) return;
+    if (game.finished) return;
     final forced = game.forcedMove;
     if (forced == null && !bots[game.turn]) return;
     final player = game.turn, revision = game.version;
@@ -279,8 +310,9 @@ class Room extends ChangeNotifier {
     stopScan();
     _timer?.cancel();
     _server?.close();
-    _client?.close();
-    _browser?.sink.close();
+    _retry?.cancel();
+    _client?.close(4000, 'Leave');
+    _browser?.sink.close(4000, 'Leave');
     super.dispose();
   }
 }

@@ -12,6 +12,43 @@
 <body>
   <div id="loading">Loading Pocket Ludo…</div>
   <script>
+    // Unlock audio on a real gesture, including on phones joining by QR.
+    let audio, source, request = 0;
+    const buffers = new Map();
+    function loadSound(name) {
+      if (!buffers.has(name)) {
+        buffers.set(name, fetch('assets/sounds/' + name + '.wav')
+          .then(response => response.arrayBuffer())
+          .then(data => audio.decodeAudioData(data))
+          .catch(() => { buffers.delete(name); }));
+      }
+      return buffers.get(name);
+    }
+    function unlockSound() {
+      if (!window.AudioContext) return;
+      if (!audio) {
+        audio = new AudioContext();
+        for (const name of ['move', 'home', 'win']) loadSound(name);
+      }
+      if (audio.state !== 'running') audio.resume().catch(() => {});
+    }
+    for (const event of ['pointerup', 'keydown', 'touchend']) {
+      window.addEventListener(event, unlockSound, {capture: true, passive: true});
+    }
+    window.pocketSound = async name => {
+      const id = ++request;
+      source?.stop();
+      source = null;
+      if (!name || audio?.state !== 'running') return;
+      try {
+        const buffer = await loadSound(name);
+        if (!buffer || id !== request) return;
+        source = audio.createBufferSource();
+        source.buffer = buffer;
+        source.connect(audio.destination);
+        source.start();
+      } catch (_) { /* Play can continue without audio. */ }
+    };
     // Consume the invitation before Flutter uses the URL fragment for routing.
     window.pocketInvite = location.hash.slice(1);
     if (/^join=/.test(window.pocketInvite)) {

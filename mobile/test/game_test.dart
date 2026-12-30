@@ -17,6 +17,47 @@ Future<void> until(bool Function() done) async {
 }
 
 void main() {
+  test('A dropped guest reclaims only their original seat and board', () async {
+    final host = Room();
+    addTearDown(host.dispose);
+    await host.host();
+    expect(host.locked, isFalse);
+    final url = 'ws://127.0.0.1:$port';
+    final guest = await WebSocket.connect('$url/play/open?name=Ada');
+    final frames = StreamIterator(guest);
+    expect(await frames.moveNext(), true);
+    final ticket = jsonDecode(frames.current)['ticket'];
+    host.start();
+    expect(await frames.moveNext(), true);
+    await guest.close();
+    await until(() => host.away.contains('Ada'));
+    expect(host.error, isNull);
+    await expectLater(
+      WebSocket.connect('$url/resume?resume=wrong'),
+      throwsA(anything),
+    );
+    host.play(-1);
+    final back = await WebSocket.connect('$url/resume?resume=$ticket');
+    addTearDown(() => back.close());
+    final snapshot = jsonDecode(await back.first);
+    expect(snapshot['seat'], 1);
+    expect(snapshot['names'][1], 'Ada');
+    expect(snapshot['game'], host.state);
+    expect(host.away, isEmpty);
+  });
+  test('Finishers stay pinned and never take another turn', () {
+    final g = Game(4)..turn = 2;
+    for (final seat in [2, 3, 0]) {
+      expect(g.turn, seat);
+      g.pieces[seat] = [56, 56, 56, 50];
+      g.roll = 6;
+      expect(g.act(seat, g.version, 3), isTrue);
+      expect(g.winner, 2);
+      expect(g.act(2, g.version, -1), isFalse);
+    }
+    expect(g.places, [2, 3, 0, 1]);
+    expect(g.finished, isTrue);
+  });
   test('Finishing a pawn keeps the turn until the last pawn wins', () {
     final game = Game(4)..turn = 2;
     game.pieces[2] = [53, 55, 56, 56];
@@ -101,10 +142,17 @@ void main() {
   test('Bots finish games with 2 to 4 seats', () {
     for (int seed = 0; seed < 60; seed++) {
       final g = Game(2 + seed % 3, random: Random(seed));
-      while (g.winner < 0 && g.version < 5000) {
+      while (!g.finished && g.version < 5000) {
         expect(g.act(g.turn, g.version, g.bot()), true);
       }
-      expect(g.winner, greaterThanOrEqualTo(0));
+      expect(g.finished, isTrue);
+      expect(
+        g.places,
+        unorderedEquals(List.generate(g.pieces.length, (i) => i)),
+      );
+      expect(g.winner, g.places.first);
+      expect(Game.restore(g.snapshot()).places, g.places);
+      expect(g.act(g.turn, g.version, -1), isFalse);
     }
   });
 
@@ -158,7 +206,11 @@ void main() {
       await until(() => frames.isNotEmpty);
       expect(frames.last['seat'], 0);
       expect(frames.last['addresses'], server.addresses);
-      expect(frames.last['locked'], true);
+      expect(frames.last['locked'], false);
+      expect(await rooms.moveNext(), true);
+      expect(rooms.current['']['locked'], false);
+      host.add(jsonEncode({'locked': true}));
+      await until(() => frames.last['locked'] == true);
       expect(await rooms.moveNext(), true);
       expect(rooms.current['']['locked'], true);
       await expectLater(open('host'), throwsA(isA<WebSocketException>()));
@@ -231,6 +283,10 @@ void main() {
       }
     });
     await host.host();
+    expect(host.locked, isFalse);
+    host.setLocked(true);
+    expect(host.locked, isTrue);
+    await expectLater(guests.first.join('127.0.0.1', ''), throwsA(anything));
     await expectLater(
       guests.first.join('127.0.0.1', '000000'),
       throwsA(anything),

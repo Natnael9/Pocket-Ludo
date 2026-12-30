@@ -21,6 +21,7 @@ void main() {
         '/main.dart.js',
         '/canvaskit/canvaskit.wasm',
         '/assets/fonts/Roboto-Regular.ttf',
+        '/assets/sounds/win.wav',
       ]) {
         final request = await client.getUrl(Uri.parse('http://$base$path'));
         final response = await request.close();
@@ -29,7 +30,7 @@ void main() {
         await response.drain<void>();
       }
       Future<WebSocket> connect(String origin) => WebSocket.connect(
-        'ws://$base/play/${room.code}',
+        'ws://$base/play/open',
         headers: {'Origin': origin},
       );
       await expectLater(
@@ -43,6 +44,7 @@ void main() {
           .asBroadcastStream();
       final joined = await frames.first;
       expect(joined['seat'], 1);
+      expect(joined['locked'], isFalse);
       expect(joined['colors'], [0, 2]);
       expect(joined.containsKey('code'), isFalse);
       expect(joined.containsKey('addresses'), isFalse);
